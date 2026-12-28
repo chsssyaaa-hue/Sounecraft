@@ -29,11 +29,15 @@ public final class LocalPlayer {
 	private record Track(String title, ShortBuffer pcm, int channels, int sampleRate) {
 	}
 
-	private final Path folder = FabricLoader.getInstance().getGameDir().resolve("Sounecraft").resolve("Music");
+	private final Path folder = musicFolder();
 	private int source;
 	private int buffer;
 	private boolean loading;
 	private String title = "No music";
+
+	static Path musicFolder() {
+		return FabricLoader.getInstance().getGameDir().resolve("Sounecraft").resolve("Music");
+	}
 
 	public LocalPlayer() {
 		createFolder();

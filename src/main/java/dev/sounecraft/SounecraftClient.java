@@ -21,13 +21,13 @@ import java.util.List;
 public class SounecraftClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
+		LocalPlayer player = new LocalPlayer();
+
 		KeyMapping playPause = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.sounecraft.play_pause",
 				InputConstants.Type.KEYSYM,
 				GLFW.GLFW_KEY_K,
 				KeyMapping.Category.register(Identifier.fromNamespaceAndPath("sounecraft", "main"))));
-
-		LocalPlayer player = new LocalPlayer();
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (playPause.consumeClick()) {
@@ -41,13 +41,13 @@ public class SounecraftClient implements ClientModInitializer {
 
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (screen instanceof PauseScreen) {
-				addPauseButton(screen);
+				addPauseButton(screen, player);
 			}
 		});
 	}
 
 	/** Puts the Sounecraft button right above Options and moves the rows below it down. */
-	private static void addPauseButton(Screen screen) {
+	private static void addPauseButton(Screen screen, LocalPlayer player) {
 		List<AbstractWidget> widgets = Screens.getButtons(screen);
 		String optionsText = Component.translatable("menu.options").getString();
 
@@ -68,7 +68,7 @@ public class SounecraftClient implements ClientModInitializer {
 		}
 
 		widgets.add(Button.builder(Component.literal("Sounecraft"),
-						button -> Screens.getClient(screen).setScreen(new SounecraftScreen(screen)))
+						button -> Screens.getClient(screen).setScreen(new SounecraftScreen(screen, player)))
 				.bounds(x, y, 204, 20)
 				.build());
 	}

@@ -30,6 +30,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /** Plays the first readable .mp3 or .ogg file in Sounecraft/Music. All public methods run on the client thread. */
@@ -43,6 +44,7 @@ public final class LocalPlayer {
 	private int source;
 	private int buffer;
 	private boolean loading;
+	private volatile Path current;
 	private String title = "No music";
 	// Why the last load found nothing to play; written by the background thread.
 	private volatile String problem;
@@ -73,7 +75,7 @@ public final class LocalPlayer {
 		} else if (state == AL10.AL_PAUSED) {
 			AL10.alSourcePlay(source);
 		} else {
-			load();
+			load(this::decodeFirstTrack);
 		}
 	}
 
@@ -98,10 +100,42 @@ public final class LocalPlayer {
 		}
 	}
 
-	private void load() {
+	/** The supported files in the music folder, sorted by path. */
+	static List<Path> tracks() {
+		try (Stream<Path> list = Files.list(musicFolder())) {
+			return list.filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).matches(".*\\.(mp3|ogg)"))
+					.sorted()
+					.toList();
+		} catch (IOException e) {
+			LOGGER.warn("Could not list {}", musicFolder(), e);
+			return List.of();
+		}
+	}
+
+	static String nameOf(Path file) {
+		String name = file.getFileName().toString();
+		return name.substring(0, name.lastIndexOf('.'));
+	}
+
+	Path current() {
+		return current;
+	}
+
+	void play(Path file) {
+		if (loading) {
+			return;
+		}
+		if (hasSource()) {
+			AL10.alSourceStop(source);
+		}
+		current = file;
+		load(() -> decode(file));
+	}
+
+	private void load(Supplier<Track> decoder) {
 		loading = true;
 		title = "Loading...";
-		CompletableFuture.supplyAsync(this::decodeFirstTrack).whenComplete((track, error) ->
+		CompletableFuture.supplyAsync(decoder).whenComplete((track, error) ->
 				Minecraft.getInstance().execute(() -> {
 					loading = false;
 					if (error != null) {
@@ -119,17 +153,10 @@ public final class LocalPlayer {
 	private Track decodeFirstTrack() {
 		createFolder();
 		problem = "No music files";
-		List<Path> files;
-		try (Stream<Path> list = Files.list(folder)) {
-			files = list.filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).matches(".*\\.(mp3|ogg)"))
-					.sorted()
-					.toList();
-		} catch (IOException e) {
-			throw new IllegalStateException(e);
-		}
-		for (Path file : files) {
+		for (Path file : tracks()) {
 			Track track = decode(file);
 			if (track != null) {
+				current = file;
 				return track;
 			}
 		}
@@ -141,8 +168,7 @@ public final class LocalPlayer {
 		try {
 			byte[] bytes = Files.readAllBytes(file);
 			String format = sniff(bytes);
-			String name = file.getFileName().toString();
-			name = name.substring(0, name.length() - 4);
+			String name = nameOf(file);
 			Track track = format.equals("MP3 or AAC") ? decodeMp3(name, bytes) : decodeVorbis(name, bytes);
 			if (track == null) {
 				problem = "Can't play: " + format;

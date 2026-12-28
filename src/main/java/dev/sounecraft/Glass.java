@@ -1,9 +1,19 @@
 package dev.sounecraft;
 
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 
 /** Shared frosted-glass look: translucent rounded panels with crisp 1px rims. */
 final class Glass {
+	static final Identifier ALBUM_PLACEHOLDER = tex("placeholders/album_artwork_placeholder.png");
+	static final Identifier ICON_PLAY = tex("icons/playback/playback_play.png");
+	static final Identifier ICON_PAUSE = tex("icons/playback/playback_pause.png");
+	static final Identifier ICON_CLOSE = tex("icons/ui/ui_close.png");
+	static final Identifier ICON_SOURCE_OFFLINE = tex("icons/sources/source_offline_music.png");
+	static final Identifier ICON_SOURCE_SPOTIFY = tex("icons/sources/source_spotify.png");
+	static final Identifier ICON_SOURCE_YT_MUSIC = tex("icons/sources/source_youtube_music.png");
+
 	static final int PANEL = 0x8C121722;
 	static final int PANEL_BORDER = 0x38FFFFFF;
 	static final int PILL_BG = 0x5A121722;
@@ -25,6 +35,15 @@ final class Glass {
 	static final int DIVIDER = 0x22FFFFFF;
 
 	private Glass() {
+	}
+
+	private static Identifier tex(String path) {
+		return Identifier.fromNamespaceAndPath("sounecraft", "textures/gui/" + path);
+	}
+
+	/** Draws a full RGBA GUI texture scaled cleanly into the target rectangle. */
+	static void texture(GuiGraphics g, Identifier id, int x, int y, int w, int h) {
+		g.blit(RenderPipelines.GUI_TEXTURED, id, x, y, 0.0f, 0.0f, w, h, w, h, w, h);
 	}
 
 	static void rounded(GuiGraphics g, int x, int y, int w, int h, int color) {

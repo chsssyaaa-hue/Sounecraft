@@ -190,23 +190,17 @@ public class SounecraftScreen extends Screen {
 		boolean isPlaying = player.isPlaying();
 		Path active = player.current();
 
-		// Subtle glass disc emblem above track info.
-		int discSize = Math.min(54, Math.max(40, cardsHeight - 108));
-		int discX = centerX - discSize / 2;
-		int discY = cardsTop + 14;
-		int discFill = isPlaying ? Glass.SELECTED : Glass.ROW;
-		int discBorder = isPlaying ? Glass.SELECTED_BORDER : Glass.PANEL_BORDER;
-		Glass.card(g, discX, discY, discSize, discSize, discFill, discBorder);
-
-		int inner = Math.max(16, discSize - 18);
-		int innerX = centerX - inner / 2;
-		int innerY = discY + (discSize - inner) / 2;
-		Glass.card(g, innerX, innerY, inner, inner, Glass.PILL_BG, isPlaying ? Glass.ACCENT : Glass.ROW_BORDER);
-		g.fill(centerX - 2, discY + discSize / 2 - 2, centerX + 2, discY + discSize / 2 + 2,
-				isPlaying ? Glass.ACCENT : Glass.MUTED);
+		// Album artwork placeholder card above track info.
+		int artSize = Math.min(54, Math.max(40, cardsHeight - 108));
+		int artX = centerX - artSize / 2;
+		int artY = cardsTop + 14;
+		int artFill = isPlaying ? Glass.SELECTED : Glass.ROW;
+		int artBorder = isPlaying ? Glass.SELECTED_BORDER : Glass.PANEL_BORDER;
+		Glass.card(g, artX - 1, artY - 1, artSize + 2, artSize + 2, artFill, artBorder);
+		Glass.texture(g, Glass.ALBUM_PLACEHOLDER, artX, artY, artSize, artSize);
 
 		// Track title & state.
-		int titleY = discY + discSize + 10;
+		int titleY = artY + artSize + 10;
 		String title = player.title();
 		String clipped = font.width(title) > nowW - 18
 				? font.plainSubstrByWidth(title, nowW - 18 - font.width("...")) + "..."

@@ -18,21 +18,13 @@ public final class DynamicIsland {
 		Font font = Minecraft.getInstance().font;
 		int center = graphics.guiWidth() / 2;
 		int left = center - WIDTH / 2;
-		int right = left + WIDTH;
-		int bottom = TOP + HEIGHT;
 
-		// Three overlapping rectangles give slightly rounded corners.
-		graphics.fill(left + 3, TOP, right - 3, bottom, BACKGROUND);
-		graphics.fill(left, TOP + 3, left + 3, bottom - 3, BACKGROUND);
-		graphics.fill(right - 3, TOP + 3, right, bottom - 3, BACKGROUND);
-		graphics.fill(left + 1, TOP + 1, left + 3, TOP + 3, BACKGROUND);
-		graphics.fill(left + 1, bottom - 3, left + 3, bottom - 1, BACKGROUND);
-		graphics.fill(right - 3, TOP + 1, right - 1, TOP + 3, BACKGROUND);
-		graphics.fill(right - 3, bottom - 3, right - 1, bottom - 1, BACKGROUND);
+		Glass.texture(graphics, Glass.DYNAMIC_ISLAND_BG, left, TOP, WIDTH, HEIGHT);
+		Glass.texture(graphics, Glass.DYNAMIC_ISLAND_FRAME, left, TOP, WIDTH, HEIGHT);
 
 		String status = (player.isPlaying() ? "\u25B6 " : "") + player.title();
-		if (font.width(status) > WIDTH - 10) {
-			status = font.plainSubstrByWidth(status, WIDTH - 10 - font.width("...")) + "...";
+		if (font.width(status) > WIDTH - 14) {
+			status = font.plainSubstrByWidth(status, WIDTH - 14 - font.width("...")) + "...";
 		}
 
 		// Lyrics are not implemented yet.

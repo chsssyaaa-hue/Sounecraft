@@ -6,6 +6,22 @@ import net.minecraft.resources.Identifier;
 
 /** Shared frosted-glass look: translucent rounded panels with crisp 1px rims. */
 final class Glass {
+	static final Identifier MAIN_PANEL_BG = tex("panels/main_panel_bg.png");
+	static final Identifier MAIN_PANEL_FRAME = tex("panels/main_panel_frame.png");
+	static final Identifier SIDEBAR_BG = tex("panels/sidebar_bg.png");
+	static final Identifier SIDEBAR_FRAME = tex("panels/sidebar_frame.png");
+	static final Identifier DYNAMIC_ISLAND_BG = tex("panels/dynamic_island_bg.png");
+	static final Identifier DYNAMIC_ISLAND_FRAME = tex("panels/dynamic_island_frame.png");
+
+	static final Identifier BTN_NORMAL = tex("buttons/btn_normal.png");
+	static final Identifier BTN_HOVER = tex("buttons/btn_hover.png");
+	static final Identifier BTN_PRESSED = tex("buttons/btn_pressed.png");
+	static final Identifier BTN_DISABLED = tex("buttons/btn_disabled.png");
+	static final Identifier BTN_ICON_NORMAL = tex("buttons/btn_icon_normal.png");
+	static final Identifier BTN_ICON_HOVER = tex("buttons/btn_icon_hover.png");
+	static final Identifier BTN_ICON_PRESSED = tex("buttons/btn_icon_pressed.png");
+	static final Identifier BTN_ICON_DISABLED = tex("buttons/btn_icon_disabled.png");
+
 	static final Identifier ALBUM_PLACEHOLDER = tex("placeholders/album_artwork_placeholder.png");
 	static final Identifier ICON_PLAY = tex("icons/playback/playback_play.png");
 	static final Identifier ICON_PAUSE = tex("icons/playback/playback_pause.png");

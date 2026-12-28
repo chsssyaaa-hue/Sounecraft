@@ -55,17 +55,24 @@ public class SounecraftScreen extends Screen {
 		nowX = libX + libW + CARD_GAP;
 
 		// Close button in top-right header.
-		addRenderableWidget(GlassButton.subtle(left + panelWidth - 20, top + 1, 20, 18, () -> "X", this::onClose));
+		addRenderableWidget(GlassButton.icon(left + panelWidth - 20, top + 1, 20, 18, "Close", () -> Glass.ICON_CLOSE, this::onClose));
 
 		// Source pill tabs.
 		for (int i = 0; i < SOURCES.length; i++) {
 			int index = i;
 			int x = left + tabPad + i * (tabW + tabGap);
 			addRenderableWidget(new GlassButton(x, tabBarY + 2, tabW, 16,
-					() -> SOURCES[index], () -> source == index, () -> {
-				source = index;
-				rebuildWidgets();
-			}));
+					() -> SOURCES[index],
+					() -> switch (index) {
+						case 1 -> Glass.ICON_SOURCE_SPOTIFY;
+						case 2 -> Glass.ICON_SOURCE_YT_MUSIC;
+						default -> Glass.ICON_SOURCE_OFFLINE;
+					},
+					() -> source == index,
+					() -> {
+						source = index;
+						rebuildWidgets();
+					}));
 		}
 
 		// Prominent Play / Pause pill button inside the Now Playing card.
@@ -73,7 +80,9 @@ public class SounecraftScreen extends Screen {
 		int btnX = nowX + (nowW - btnW) / 2;
 		int btnY = cardsTop + cardsHeight - 30;
 		addRenderableWidget(GlassButton.primary(btnX, btnY, btnW, 20,
-				() -> player.isPlaying() ? "Pause" : "Play", player::toggle));
+				() -> player.isPlaying() ? "Pause" : "Play",
+				() -> player.isPlaying() ? Glass.ICON_PAUSE : Glass.ICON_PLAY,
+				player::toggle));
 
 		if (source != 0) {
 			pages = 1;
@@ -144,9 +153,11 @@ public class SounecraftScreen extends Screen {
 		// Pill container behind source tabs.
 		Glass.pill(g, left, tabBarY, tabBarW, 20, Glass.PILL_BG, Glass.PANEL_BORDER);
 
-		// Main frosted glass cards.
-		Glass.card(g, libX, cardsTop, libW, cardsHeight, Glass.PANEL, Glass.PANEL_BORDER);
-		Glass.card(g, nowX, cardsTop, nowW, cardsHeight, Glass.PANEL, Glass.PANEL_BORDER);
+		// Main frosted glass cards rendered from exported PNG textures.
+		Glass.texture(g, Glass.MAIN_PANEL_BG, libX, cardsTop, libW, cardsHeight);
+		Glass.texture(g, Glass.MAIN_PANEL_FRAME, libX, cardsTop, libW, cardsHeight);
+		Glass.texture(g, Glass.SIDEBAR_BG, nowX, cardsTop, nowW, cardsHeight);
+		Glass.texture(g, Glass.SIDEBAR_FRAME, nowX, cardsTop, nowW, cardsHeight);
 
 		renderLibraryCard(g);
 		renderNowPlayingCard(g);

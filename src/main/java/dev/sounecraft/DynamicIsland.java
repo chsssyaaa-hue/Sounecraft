@@ -14,7 +14,7 @@ public final class DynamicIsland {
 	private DynamicIsland() {
 	}
 
-	public static void render(GuiGraphics graphics, boolean playing) {
+	public static void render(GuiGraphics graphics, LocalPlayer player) {
 		Font font = Minecraft.getInstance().font;
 		int center = graphics.guiWidth() / 2;
 		int left = center - WIDTH / 2;
@@ -30,8 +30,13 @@ public final class DynamicIsland {
 		graphics.fill(right - 3, TOP + 1, right - 1, TOP + 3, BACKGROUND);
 		graphics.fill(right - 3, bottom - 3, right - 1, bottom - 1, BACKGROUND);
 
-		// No music sources yet, so there is no track and no lyrics.
-		graphics.drawCenteredString(font, playing ? "Playing" : "Paused", center, TOP + 4, 0xFFFFFFFF);
+		String status = (player.isPlaying() ? "\u25B6 " : "") + player.title();
+		if (font.width(status) > WIDTH - 10) {
+			status = font.plainSubstrByWidth(status, WIDTH - 10 - font.width("...")) + "...";
+		}
+
+		// Lyrics are not implemented yet.
+		graphics.drawCenteredString(font, status, center, TOP + 4, 0xFFFFFFFF);
 		graphics.drawCenteredString(font, "Lyrics Unavailable", center, TOP + 15, 0xFFAAAAAA);
 	}
 }

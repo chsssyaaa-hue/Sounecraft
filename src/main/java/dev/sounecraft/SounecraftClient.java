@@ -19,9 +19,6 @@ import org.lwjgl.glfw.GLFW;
 import java.util.List;
 
 public class SounecraftClient implements ClientModInitializer {
-	// Placeholder state until real playback exists.
-	private boolean playing;
-
 	@Override
 	public void onInitializeClient() {
 		KeyMapping playPause = KeyBindingHelper.registerKeyBinding(new KeyMapping(
@@ -30,17 +27,17 @@ public class SounecraftClient implements ClientModInitializer {
 				GLFW.GLFW_KEY_K,
 				KeyMapping.Category.register(Identifier.fromNamespaceAndPath("sounecraft", "main"))));
 
+		LocalPlayer player = new LocalPlayer();
+
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (playPause.consumeClick()) {
-				if (client.player != null) {
-					playing = !playing;
-					client.player.displayClientMessage(Component.literal(playing ? "Play" : "Pause"), true);
-				}
+				player.toggle();
 			}
+			player.tick();
 		});
 
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("sounecraft", "dynamic_island"),
-				(graphics, delta) -> DynamicIsland.render(graphics, playing));
+				(graphics, delta) -> DynamicIsland.render(graphics, player));
 
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (screen instanceof PauseScreen) {

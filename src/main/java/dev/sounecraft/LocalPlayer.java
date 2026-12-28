@@ -37,17 +37,19 @@ import java.util.stream.Stream;
 public final class LocalPlayer {
 	private static final Logger LOGGER = LoggerFactory.getLogger("sounecraft");
 
-	private record Track(String title, ShortBuffer pcm, int channels, int sampleRate) {
+	private record Track(Path file, String title, ShortBuffer pcm, int channels, int sampleRate) {
+	}
+
+	private record LoadResult(Track track, String problem) {
 	}
 
 	private final Path folder = musicFolder();
 	private int source;
 	private int buffer;
 	private boolean loading;
-	private volatile Path current;
+	private int loadGeneration;
+	private Path current;
 	private String title = "No music";
-	// Why the last load found nothing to play; written by the background thread.
-	private volatile String problem;
 
 	static Path musicFolder() {
 		return FabricLoader.getInstance().getGameDir().resolve("Sounecraft").resolve("Music");
@@ -74,6 +76,9 @@ public final class LocalPlayer {
 			AL10.alSourcePause(source);
 		} else if (state == AL10.AL_PAUSED) {
 			AL10.alSourcePlay(source);
+		} else if (current != null && Files.isRegularFile(current)) {
+			Path selected = current;
+			load(() -> decode(selected));
 		} else {
 			load(this::decodeFirstTrack);
 		}
@@ -90,6 +95,22 @@ public final class LocalPlayer {
 	// The source disappears if Minecraft restarts its sound engine.
 	private boolean hasSource() {
 		return source != 0 && AL10.alIsSource(source);
+	}
+
+	private boolean hasBuffer() {
+		return buffer != 0 && AL10.alIsBuffer(buffer);
+	}
+
+	private void releaseAudio() {
+		if (hasSource()) {
+			AL10.alSourceStop(source);
+			AL10.alDeleteSources(source);
+		}
+		source = 0;
+		if (hasBuffer()) {
+			AL10.alDeleteBuffers(buffer);
+		}
+		buffer = 0;
 	}
 
 	private void createFolder() {
@@ -122,67 +143,74 @@ public final class LocalPlayer {
 	}
 
 	void play(Path file) {
-		if (loading) {
-			return;
-		}
-		if (hasSource()) {
-			AL10.alSourceStop(source);
-		}
-		current = file;
+		releaseAudio();
 		load(() -> decode(file));
 	}
 
-	private void load(Supplier<Track> decoder) {
+	private void load(Supplier<LoadResult> decoder) {
+		int generation = ++loadGeneration;
 		loading = true;
 		title = "Loading...";
-		CompletableFuture.supplyAsync(decoder).whenComplete((track, error) ->
+		CompletableFuture.supplyAsync(decoder).whenComplete((result, error) ->
 				Minecraft.getInstance().execute(() -> {
+					if (generation != loadGeneration) {
+						if (result != null && result.track() != null) {
+							LibCStdlib.free(result.track().pcm());
+						}
+						return;
+					}
 					loading = false;
 					if (error != null) {
 						LOGGER.warn("Could not load music", error);
+						releaseAudio();
+						current = null;
 						title = "Playback error";
-					} else if (track == null) {
-						title = problem;
+					} else if (result == null || result.track() == null) {
+						releaseAudio();
+						current = null;
+						title = result != null && result.problem() != null ? result.problem() : "Playback error";
 					} else {
-						start(track);
+						start(result.track());
 					}
 				}));
 	}
 
 	// Runs in the background so a large file does not freeze the game.
-	private Track decodeFirstTrack() {
+	private LoadResult decodeFirstTrack() {
 		createFolder();
-		problem = "No music files";
+		String lastProblem = "No music files";
 		for (Path file : tracks()) {
-			Track track = decode(file);
-			if (track != null) {
-				current = file;
-				return track;
+			LoadResult result = decode(file);
+			if (result.track() != null) {
+				return result;
+			}
+			if (result.problem() != null) {
+				lastProblem = result.problem();
 			}
 		}
-		return null;
+		return new LoadResult(null, lastProblem);
 	}
 
-	/** Returns null for a corrupt or unreadable file. The content decides the decoder, not the file name. */
-	private Track decode(Path file) {
+	/** Returns a LoadResult with null track for a corrupt or unreadable file. The content decides the decoder, not the file name. */
+	private LoadResult decode(Path file) {
 		try {
 			byte[] bytes = Files.readAllBytes(file);
 			String format = sniff(bytes);
 			String name = nameOf(file);
-			Track track = format.equals("MP3 or AAC") ? decodeMp3(name, bytes) : decodeVorbis(name, bytes);
+			Track track = format.equals("MP3 or AAC") ? decodeMp3(file, name, bytes) : decodeVorbis(file, name, bytes);
 			if (track == null) {
-				problem = "Can't play: " + format;
+				String problem = "Can't play: " + format;
 				LOGGER.warn("Skipping unreadable file {} (detected format: {}, {} bytes)", file, format, bytes.length);
+				return new LoadResult(null, problem);
 			}
-			return track;
+			return new LoadResult(track, null);
 		} catch (IOException | BitstreamException | DecoderException | RuntimeException e) {
-			problem = "Damaged file";
 			LOGGER.warn("Skipping {}", file, e);
-			return null;
+			return new LoadResult(null, "Damaged file");
 		}
 	}
 
-	private static Track decodeVorbis(String name, byte[] bytes) {
+	private static Track decodeVorbis(Path file, String name, byte[] bytes) {
 		ByteBuffer data = MemoryUtil.memAlloc(bytes.length);
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			data.put(bytes).flip();
@@ -196,13 +224,13 @@ public final class LocalPlayer {
 				LibCStdlib.free(pcm);
 				return null;
 			}
-			return new Track(name, pcm, channels.get(0), sampleRate.get(0));
+			return new Track(file, name, pcm, channels.get(0), sampleRate.get(0));
 		} finally {
 			MemoryUtil.memFree(data);
 		}
 	}
 
-	private static Track decodeMp3(String name, byte[] bytes) throws BitstreamException, DecoderException {
+	private static Track decodeMp3(Path file, String name, byte[] bytes) throws BitstreamException, DecoderException {
 		Bitstream stream = new Bitstream(new ByteArrayInputStream(bytes));
 		Decoder decoder = new Decoder();
 		List<short[]> frames = new ArrayList<>();
@@ -226,7 +254,7 @@ public final class LocalPlayer {
 			pcm.put(frame);
 		}
 		pcm.flip();
-		return new Track(name, pcm, channels, sampleRate);
+		return new Track(file, name, pcm, channels, sampleRate);
 	}
 
 	/** Guesses what a file really contains from its first bytes, whatever its name says. */
@@ -254,10 +282,7 @@ public final class LocalPlayer {
 	}
 
 	private void start(Track track) {
-		if (hasSource()) {
-			AL10.alDeleteSources(source);
-			AL10.alDeleteBuffers(buffer);
-		}
+		releaseAudio();
 		AL10.alGetError();
 		source = AL10.alGenSources();
 		buffer = AL10.alGenBuffers();
@@ -272,8 +297,11 @@ public final class LocalPlayer {
 		int error = AL10.alGetError();
 		if (error != AL10.AL_NO_ERROR) {
 			LOGGER.warn("OpenAL error {}", error);
+			releaseAudio();
+			current = null;
 			title = "Playback error";
 		} else {
+			current = track.file();
 			title = track.title();
 		}
 	}

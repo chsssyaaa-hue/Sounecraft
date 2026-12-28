@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -34,6 +35,8 @@ public final class LocalPlayer {
 	private int buffer;
 	private boolean loading;
 	private String title = "No music";
+	// Why the last load found nothing to play; written by the background thread.
+	private volatile String problem;
 
 	static Path musicFolder() {
 		return FabricLoader.getInstance().getGameDir().resolve("Sounecraft").resolve("Music");
@@ -96,7 +99,7 @@ public final class LocalPlayer {
 						LOGGER.warn("Could not load music", error);
 						title = "Playback error";
 					} else if (track == null) {
-						title = "No .ogg files";
+						title = problem;
 					} else {
 						start(track);
 					}
@@ -106,6 +109,7 @@ public final class LocalPlayer {
 	// Runs in the background so a large file does not freeze the game.
 	private Track decodeFirstTrack() {
 		createFolder();
+		problem = "No .ogg files";
 		List<Path> files;
 		try (Stream<Path> list = Files.list(folder)) {
 			files = list.filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".ogg"))
@@ -124,7 +128,7 @@ public final class LocalPlayer {
 	}
 
 	/** Returns null for a corrupt or unreadable file. */
-	private static Track decode(Path file) {
+	private Track decode(Path file) {
 		ByteBuffer data = null;
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			byte[] bytes = Files.readAllBytes(file);
@@ -134,7 +138,9 @@ public final class LocalPlayer {
 			IntBuffer sampleRate = stack.mallocInt(1);
 			ShortBuffer pcm = STBVorbis.stb_vorbis_decode_memory(data, channels, sampleRate);
 			if (pcm == null) {
-				LOGGER.warn("Skipping unreadable Ogg Vorbis file {}", file);
+				String format = sniff(bytes);
+				problem = "Can't play: " + format;
+				LOGGER.warn("Skipping unreadable file {} (detected format: {}, {} bytes)", file, format, bytes.length);
 				return null;
 			}
 			if (channels.get(0) > 2) {
@@ -150,6 +156,30 @@ public final class LocalPlayer {
 		} finally {
 			MemoryUtil.memFree(data);
 		}
+	}
+
+	/** Guesses what a file really contains from its first bytes, whatever its name says. */
+	private static String sniff(byte[] bytes) {
+		if (bytes.length == 0) {
+			return "empty file";
+		}
+		String head = new String(bytes, 0, Math.min(bytes.length, 64), StandardCharsets.ISO_8859_1);
+		if (head.startsWith("OggS")) {
+			if (head.contains("OpusHead")) {
+				return "Opus, not Vorbis";
+			}
+			return head.contains("vorbis") ? "damaged Vorbis" : "other Ogg codec";
+		}
+		if (head.startsWith("ID3") || bytes.length > 1 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xE0) == 0xE0) {
+			return "MP3 or AAC";
+		}
+		if (head.length() > 8 && head.startsWith("ftyp", 4)) {
+			return "M4A/MP4";
+		}
+		if (head.startsWith("RIFF")) {
+			return "WAV";
+		}
+		return head.startsWith("\u001A\u0045\u00DF\u00A3") ? "WebM" : "unknown format";
 	}
 
 	private void start(Track track) {

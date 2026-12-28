@@ -1,5 +1,11 @@
 package dev.sounecraft;
 
+import javazoom.jl.decoder.Bitstream;
+import javazoom.jl.decoder.BitstreamException;
+import javazoom.jl.decoder.Decoder;
+import javazoom.jl.decoder.DecoderException;
+import javazoom.jl.decoder.Header;
+import javazoom.jl.decoder.SampleBuffer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundSource;
@@ -11,6 +17,7 @@ import org.lwjgl.system.libc.LibCStdlib;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
@@ -18,12 +25,14 @@ import java.nio.ShortBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
-/** Plays the first readable .ogg file in Sounecraft/Music. All public methods run on the client thread. */
+/** Plays the first readable .mp3 or .ogg file in Sounecraft/Music. All public methods run on the client thread. */
 public final class LocalPlayer {
 	private static final Logger LOGGER = LoggerFactory.getLogger("sounecraft");
 
@@ -109,10 +118,10 @@ public final class LocalPlayer {
 	// Runs in the background so a large file does not freeze the game.
 	private Track decodeFirstTrack() {
 		createFolder();
-		problem = "No .ogg files";
+		problem = "No music files";
 		List<Path> files;
 		try (Stream<Path> list = Files.list(folder)) {
-			files = list.filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".ogg"))
+			files = list.filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).matches(".*\\.(mp3|ogg)"))
 					.sorted()
 					.toList();
 		} catch (IOException e) {
@@ -127,35 +136,71 @@ public final class LocalPlayer {
 		return null;
 	}
 
-	/** Returns null for a corrupt or unreadable file. */
+	/** Returns null for a corrupt or unreadable file. The content decides the decoder, not the file name. */
 	private Track decode(Path file) {
-		ByteBuffer data = null;
-		try (MemoryStack stack = MemoryStack.stackPush()) {
+		try {
 			byte[] bytes = Files.readAllBytes(file);
-			data = MemoryUtil.memAlloc(bytes.length);
+			String format = sniff(bytes);
+			String name = file.getFileName().toString();
+			name = name.substring(0, name.length() - 4);
+			Track track = format.equals("MP3 or AAC") ? decodeMp3(name, bytes) : decodeVorbis(name, bytes);
+			if (track == null) {
+				problem = "Can't play: " + format;
+				LOGGER.warn("Skipping unreadable file {} (detected format: {}, {} bytes)", file, format, bytes.length);
+			}
+			return track;
+		} catch (IOException | BitstreamException | DecoderException | RuntimeException e) {
+			problem = "Damaged file";
+			LOGGER.warn("Skipping {}", file, e);
+			return null;
+		}
+	}
+
+	private static Track decodeVorbis(String name, byte[] bytes) {
+		ByteBuffer data = MemoryUtil.memAlloc(bytes.length);
+		try (MemoryStack stack = MemoryStack.stackPush()) {
 			data.put(bytes).flip();
 			IntBuffer channels = stack.mallocInt(1);
 			IntBuffer sampleRate = stack.mallocInt(1);
 			ShortBuffer pcm = STBVorbis.stb_vorbis_decode_memory(data, channels, sampleRate);
 			if (pcm == null) {
-				String format = sniff(bytes);
-				problem = "Can't play: " + format;
-				LOGGER.warn("Skipping unreadable file {} (detected format: {}, {} bytes)", file, format, bytes.length);
 				return null;
 			}
 			if (channels.get(0) > 2) {
 				LibCStdlib.free(pcm);
-				LOGGER.warn("Skipping {}: only mono and stereo are supported", file);
 				return null;
 			}
-			String name = file.getFileName().toString();
-			return new Track(name.substring(0, name.length() - 4), pcm, channels.get(0), sampleRate.get(0));
-		} catch (IOException e) {
-			LOGGER.warn("Skipping {}", file, e);
-			return null;
+			return new Track(name, pcm, channels.get(0), sampleRate.get(0));
 		} finally {
 			MemoryUtil.memFree(data);
 		}
+	}
+
+	private static Track decodeMp3(String name, byte[] bytes) throws BitstreamException, DecoderException {
+		Bitstream stream = new Bitstream(new ByteArrayInputStream(bytes));
+		Decoder decoder = new Decoder();
+		List<short[]> frames = new ArrayList<>();
+		int total = 0;
+		int channels = 0;
+		int sampleRate = 0;
+		Header header;
+		while ((header = stream.readFrame()) != null) {
+			SampleBuffer output = (SampleBuffer) decoder.decodeFrame(header, stream);
+			channels = output.getChannelCount();
+			sampleRate = output.getSampleFrequency();
+			frames.add(Arrays.copyOf(output.getBuffer(), output.getBufferLength()));
+			total += output.getBufferLength();
+			stream.closeFrame();
+		}
+		if (total == 0) {
+			return null;
+		}
+		ShortBuffer pcm = LibCStdlib.malloc((long) total * Short.BYTES).asShortBuffer();
+		for (short[] frame : frames) {
+			pcm.put(frame);
+		}
+		pcm.flip();
+		return new Track(name, pcm, channels, sampleRate);
 	}
 
 	/** Guesses what a file really contains from its first bytes, whatever its name says. */

@@ -2,7 +2,14 @@ plugins {
 	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
 }
 
+repositories {
+	mavenCentral()
+}
+
 dependencies {
+	// MP3 decoder (LGPL), bundled inside the mod jar.
+	include(implementation("javazoom:jlayer:1.0.1"))
+
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings loom.officialMojangMappings()
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"

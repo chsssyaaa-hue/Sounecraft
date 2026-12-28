@@ -1,19 +1,43 @@
 package dev.sounecraft;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
 public class SounecraftClient implements ClientModInitializer {
+	// Placeholder state until real playback exists.
+	private boolean playing;
+
 	@Override
 	public void onInitializeClient() {
+		KeyMapping playPause = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.sounecraft.play_pause",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_K,
+				KeyMapping.Category.register(Identifier.fromNamespaceAndPath("sounecraft", "main"))));
+
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			while (playPause.consumeClick()) {
+				if (client.player != null) {
+					playing = !playing;
+					client.player.displayClientMessage(Component.literal(playing ? "Play" : "Pause"), true);
+				}
+			}
+		});
+
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (screen instanceof PauseScreen) {
 				addPauseButton(screen);

@@ -2,24 +2,99 @@ package dev.sounecraft;
 
 import net.minecraft.client.gui.GuiGraphics;
 
-/** Shared look: translucent rounded panels. */
+/** Shared frosted-glass look: translucent rounded panels with crisp 1px rims. */
 final class Glass {
-	static final int PANEL = 0xA0101420;
-	static final int ROW = 0x30FFFFFF;
-	static final int ROW_HOVER = 0x50FFFFFF;
-	static final int SELECTED = 0xC02F8F7A;
+	static final int PANEL = 0x8C121722;
+	static final int PANEL_BORDER = 0x38FFFFFF;
+	static final int PILL_BG = 0x5A121722;
+	static final int PILL_ACTIVE = 0x45FFFFFF;
+	static final int PILL_ACTIVE_BORDER = 0x70FFFFFF;
+	static final int ROW = 0x16FFFFFF;
+	static final int ROW_HOVER = 0x32FFFFFF;
+	static final int ROW_BORDER = 0x18FFFFFF;
+	static final int ROW_HOVER_BORDER = 0x38FFFFFF;
+	static final int SELECTED = 0x4539B093;
+	static final int SELECTED_BORDER = 0x906AE6C8;
+	static final int ACCENT = 0xFF6AE6C8;
+	static final int PRIMARY = 0xF2FFFFFF;
+	static final int PRIMARY_HOVER = 0xFFFFFFFF;
+	static final int PRIMARY_TEXT = 0xFF141820;
 	static final int TEXT = 0xFFFFFFFF;
-	static final int MUTED = 0xFFB4BCCB;
+	static final int MUTED = 0xFFB8C2D4;
+	static final int SUBTLE = 0xFF8C97AB;
+	static final int DIVIDER = 0x22FFFFFF;
 
 	private Glass() {
 	}
 
 	static void rounded(GuiGraphics g, int x, int y, int w, int h, int color) {
+		if (w <= 0 || h <= 0) {
+			return;
+		}
+		if (w < 8 || h < 8) {
+			g.fill(x, y, x + w, y + h, color);
+			return;
+		}
 		int[] inset = {4, 2, 1, 1};
 		for (int i = 0; i < inset.length; i++) {
 			g.fill(x + inset[i], y + i, x + w - inset[i], y + i + 1, color);
 			g.fill(x + inset[i], y + h - i - 1, x + w - inset[i], y + h - i, color);
 		}
 		g.fill(x, y + inset.length, x + w, y + h - inset.length, color);
+	}
+
+	/** Draws a rounded panel with a non-overlapping 1px translucent rim so alpha never double-blends. */
+	static void card(GuiGraphics g, int x, int y, int w, int h, int fill, int border) {
+		if (w < 10 || h < 10) {
+			rounded(g, x, y, w, h, fill);
+			return;
+		}
+		// Outer rim rows (top & bottom).
+		g.fill(x + 4, y, x + w - 4, y + 1, border);
+		g.fill(x + 4, y + h - 1, x + w - 4, y + h, border);
+
+		// Corner steps + interior fill without overlap.
+		g.fill(x + 2, y + 1, x + 4, y + 2, border);
+		g.fill(x + 4, y + 1, x + w - 4, y + 2, fill);
+		g.fill(x + w - 4, y + 1, x + w - 2, y + 2, border);
+
+		g.fill(x + 2, y + h - 2, x + 4, y + h - 1, border);
+		g.fill(x + 4, y + h - 2, x + w - 4, y + h - 1, fill);
+		g.fill(x + w - 4, y + h - 2, x + w - 2, y + h - 1, border);
+
+		g.fill(x + 1, y + 2, x + 2, y + 4, border);
+		g.fill(x + 2, y + 2, x + w - 2, y + 4, fill);
+		g.fill(x + w - 2, y + 2, x + w - 1, y + 4, border);
+
+		g.fill(x + 1, y + h - 4, x + 2, y + h - 2, border);
+		g.fill(x + 2, y + h - 4, x + w - 2, y + h - 2, fill);
+		g.fill(x + w - 2, y + h - 4, x + w - 1, y + h - 2, border);
+
+		// Straight left/right rims and center body.
+		g.fill(x, y + 4, x + 1, y + h - 4, border);
+		g.fill(x + 1, y + 4, x + w - 1, y + h - 4, fill);
+		g.fill(x + w - 1, y + 4, x + w, y + h - 4, border);
+	}
+
+	/** Compact pill/button shape with a crisp 1px rim (radius 3). */
+	static void pill(GuiGraphics g, int x, int y, int w, int h, int fill, int border) {
+		if (w < 8 || h < 8) {
+			g.fill(x, y, x + w, y + h, fill);
+			return;
+		}
+		g.fill(x + 2, y, x + w - 2, y + 1, border);
+		g.fill(x + 2, y + h - 1, x + w - 2, y + h, border);
+
+		g.fill(x + 1, y + 1, x + 2, y + 2, border);
+		g.fill(x + 2, y + 1, x + w - 2, y + 2, fill);
+		g.fill(x + w - 2, y + 1, x + w - 1, y + 2, border);
+
+		g.fill(x + 1, y + h - 2, x + 2, y + h - 1, border);
+		g.fill(x + 2, y + h - 2, x + w - 2, y + h - 1, fill);
+		g.fill(x + w - 2, y + h - 2, x + w - 1, y + h - 1, border);
+
+		g.fill(x, y + 2, x + 1, y + h - 2, border);
+		g.fill(x + 1, y + 2, x + w - 1, y + h - 2, fill);
+		g.fill(x + w - 1, y + 2, x + w, y + h - 2, border);
 	}
 }

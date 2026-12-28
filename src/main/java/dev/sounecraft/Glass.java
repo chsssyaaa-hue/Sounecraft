@@ -30,6 +30,8 @@ final class Glass {
 	static final Identifier ICON_SOURCE_SPOTIFY = tex("icons/sources/source_spotify.png");
 	static final Identifier ICON_SOURCE_YT_MUSIC = tex("icons/sources/source_youtube_music.png");
 
+	static final Identifier LYRICS_PLACEHOLDER = tex("placeholders/lyrics_unavailable_placeholder.png");
+
 	static final int PANEL = 0x8C121722;
 	static final int PANEL_BORDER = 0x38FFFFFF;
 	static final int PILL_BG = 0x5A121722;
@@ -51,6 +53,10 @@ final class Glass {
 	static final int DIVIDER = 0x22FFFFFF;
 
 	private Glass() {
+	}
+
+	static Identifier navIcon(String name) {
+		return tex("icons/nav/nav_" + name + ".png");
 	}
 
 	private static Identifier tex(String path) {

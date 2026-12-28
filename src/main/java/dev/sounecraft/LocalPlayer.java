@@ -63,6 +63,30 @@ public final class LocalPlayer {
 		return title;
 	}
 
+	/** Track names follow the common "Artist - Title" file name; no tags are read yet. */
+	String displayTitle() {
+		int split = trackSplit();
+		return split < 0 ? title : title.substring(split + 3).strip();
+	}
+
+	String artist() {
+		int split = trackSplit();
+		if (split >= 0) {
+			return title.substring(0, split).strip();
+		}
+		return isTrackTitle() ? "Unknown Artist" : "";
+	}
+
+	// The title field also carries status messages such as "Loading...".
+	private boolean isTrackTitle() {
+		Path file = current;
+		return file != null && title.equals(nameOf(file));
+	}
+
+	private int trackSplit() {
+		return isTrackTitle() ? title.indexOf(" - ") : -1;
+	}
+
 	public boolean isPlaying() {
 		return hasSource() && AL10.alGetSourcei(source, AL10.AL_SOURCE_STATE) == AL10.AL_PLAYING;
 	}

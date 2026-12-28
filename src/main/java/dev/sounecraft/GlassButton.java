@@ -18,7 +18,8 @@ final class GlassButton extends AbstractWidget {
 		SUBTLE,
 		ICON,
 		PRIMARY,
-		TRACK
+		TRACK,
+		NAV
 	}
 
 	private final Style style;
@@ -63,6 +64,11 @@ final class GlassButton extends AbstractWidget {
 		return new GlassButton(x, y, w, h, Style.PRIMARY, label, () -> "", icon, () -> false, () -> false, action);
 	}
 
+	static GlassButton nav(int x, int y, int w, int h, String label, Identifier icon, BooleanSupplier selected,
+			Runnable action) {
+		return new GlassButton(x, y, w, h, Style.NAV, () -> label, () -> "", () -> icon, selected, () -> false, action);
+	}
+
 	static GlassButton track(int x, int y, int w, int h, Supplier<String> label, Supplier<String> badge,
 			BooleanSupplier selected, BooleanSupplier playing, Runnable action) {
 		return new GlassButton(x, y, w, h, Style.TRACK, label, badge, () -> null, selected, playing, action);
@@ -80,6 +86,23 @@ final class GlassButton extends AbstractWidget {
 		int textY = y + (h - 8) / 2;
 
 		switch (style) {
+			case NAV -> {
+				if (isSelected || hovered) {
+					Glass.texture(g, isSelected ? Glass.BTN_PRESSED : Glass.BTN_HOVER, x, y, w, h);
+				}
+				int size = Math.min(10, h - 2);
+				Glass.texture(g, icon.get(), x + 4, y + (h - size) / 2, size, size);
+				int color = isSelected || hovered ? Glass.TEXT : Glass.MUTED;
+				int room = w - size - 10;
+				String text = label.get();
+				// Long names shrink a little on small screens instead of being cut off.
+				float scale = Math.max(0.75f, Math.min(1f, (float) room / font.width(text)));
+				g.pose().pushMatrix();
+				g.pose().translate(x + size + 7, y + (h - 8 * scale) / 2);
+				g.pose().scale(scale, scale);
+				g.drawString(font, fit(font, text, (int) (room / scale)), 0, 0, color, false);
+				g.pose().popMatrix();
+			}
 			case TAB -> {
 				Identifier bg = !active ? Glass.BTN_DISABLED
 						: isSelected ? Glass.BTN_PRESSED
@@ -161,7 +184,7 @@ final class GlassButton extends AbstractWidget {
 		}
 	}
 
-	private static String fit(Font font, String text, int maxWidth) {
+	static String fit(Font font, String text, int maxWidth) {
 		if (maxWidth <= 0) {
 			return "";
 		}

@@ -254,7 +254,7 @@ public final class LocalPlayer {
 			String name = nameOf(file);
 			Track track = switch (format) {
 				case "MP3 or AAC" -> decodeMp3(file, name, bytes);
-				case "M4A/MP4" -> decodeM4a(file, name);
+				case "M4A/MP4" -> decodeM4a(file, name, bytes);
 				default -> decodeVorbis(file, name, bytes);
 			};
 			if (track == null) {
@@ -317,44 +317,58 @@ public final class LocalPlayer {
 	}
 
 	/** AAC audio in an MP4 container. Returns null if there is none we can play. */
-	private static Track decodeM4a(Path file, String name) throws IOException {
-		try (RandomAccessFile input = new RandomAccessFile(file.toFile(), "r")) {
-			List<net.sourceforge.jaad.mp4.api.Track> audio =
-					new MP4Container(input).getMovie().getTracks(AudioTrack.AudioCodec.AAC);
-			if (audio.isEmpty()) {
-				return null;
+	private static Track decodeM4a(Path file, String name, byte[] bytes) throws IOException {
+		List<byte[]> packets;
+		byte[] config;
+		FragmentedMp4.Audio fragmented = FragmentedMp4.read(bytes);
+		if (fragmented != null) {
+			// YouTube downloads: the MP4 reader below cannot follow their fragments.
+			packets = fragmented.frames();
+			config = fragmented.config();
+		} else {
+			try (RandomAccessFile input = new RandomAccessFile(file.toFile(), "r")) {
+				List<net.sourceforge.jaad.mp4.api.Track> audio =
+						new MP4Container(input).getMovie().getTracks(AudioTrack.AudioCodec.AAC);
+				if (audio.isEmpty()) {
+					return null;
+				}
+				AudioTrack source = (AudioTrack) audio.get(0);
+				config = source.getDecoderSpecificInfo();
+				packets = new ArrayList<>();
+				while (source.hasMoreFrames()) {
+					packets.add(source.readNextFrame().getData());
+				}
 			}
-			AudioTrack source = (AudioTrack) audio.get(0);
-			net.sourceforge.jaad.aac.Decoder decoder =
-					new net.sourceforge.jaad.aac.Decoder(source.getDecoderSpecificInfo());
-			net.sourceforge.jaad.aac.SampleBuffer output = new net.sourceforge.jaad.aac.SampleBuffer();
-			List<short[]> frames = new ArrayList<>();
-			int total = 0;
-			int channels = 0;
-			int sampleRate = 0;
-			while (source.hasMoreFrames()) {
-				decoder.decodeFrame(source.readNextFrame().getData(), output);
-				channels = output.getChannels();
-				sampleRate = output.getSampleRate();
-				byte[] data = output.getData();
-				short[] frame = new short[data.length / 2];
-				ByteBuffer.wrap(data)
-						.order(output.isBigEndian() ? ByteOrder.BIG_ENDIAN : ByteOrder.LITTLE_ENDIAN)
-						.asShortBuffer()
-						.get(frame);
-				frames.add(frame);
-				total += frame.length;
-			}
-			if (total == 0 || channels > 2) {
-				return null;
-			}
-			ShortBuffer pcm = LibCStdlib.malloc((long) total * Short.BYTES).asShortBuffer();
-			for (short[] frame : frames) {
-				pcm.put(frame);
-			}
-			pcm.flip();
-			return new Track(file, name, pcm, channels, sampleRate);
 		}
+
+		net.sourceforge.jaad.aac.Decoder decoder = new net.sourceforge.jaad.aac.Decoder(config);
+		net.sourceforge.jaad.aac.SampleBuffer output = new net.sourceforge.jaad.aac.SampleBuffer();
+		List<short[]> frames = new ArrayList<>();
+		int total = 0;
+		int channels = 0;
+		int sampleRate = 0;
+		for (byte[] packet : packets) {
+			decoder.decodeFrame(packet, output);
+			channels = output.getChannels();
+			sampleRate = output.getSampleRate();
+			byte[] data = output.getData();
+			short[] frame = new short[data.length / 2];
+			ByteBuffer.wrap(data)
+					.order(output.isBigEndian() ? ByteOrder.BIG_ENDIAN : ByteOrder.LITTLE_ENDIAN)
+					.asShortBuffer()
+					.get(frame);
+			frames.add(frame);
+			total += frame.length;
+		}
+		if (total == 0 || channels > 2) {
+			return null;
+		}
+		ShortBuffer pcm = LibCStdlib.malloc((long) total * Short.BYTES).asShortBuffer();
+		for (short[] frame : frames) {
+			pcm.put(frame);
+		}
+		pcm.flip();
+		return new Track(file, name, pcm, channels, sampleRate);
 	}
 
 	/** Guesses what a file really contains from its first bytes, whatever its name says. */

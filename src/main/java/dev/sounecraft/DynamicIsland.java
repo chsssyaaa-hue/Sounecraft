@@ -1,7 +1,5 @@
 package dev.sounecraft;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 
 /** Always visible, attached to the top screen edge: artwork, title, artist and lyrics state. */
@@ -17,7 +15,6 @@ public final class DynamicIsland {
 	}
 
 	public static void render(GuiGraphics g, LocalPlayer player) {
-		Font font = Minecraft.getInstance().font;
 		int left = (g.guiWidth() - WIDTH) / 2;
 
 		Glass.texture(g, Glass.DYNAMIC_ISLAND_BG, left, 0, WIDTH, HEIGHT);
@@ -26,9 +23,9 @@ public final class DynamicIsland {
 
 		int textX = left + INSET + ART + 11;
 		int textWidth = left + WIDTH - INSET - 6 - textX;
-		g.drawString(font, GlassButton.fit(font, player.displayTitle(), textWidth), textX, 3, Glass.TEXT, false);
-		g.drawString(font, GlassButton.fit(font, player.artist(), textWidth), textX, 13, Glass.MUTED, false);
+		Glass.text(g, Glass.fit(player.displayTitle(), textWidth, true), textX, 2, Glass.TEXT, true);
+		Glass.text(g, Glass.fit(player.artist(), textWidth, false), textX, 13, Glass.MUTED, false);
 		// Lyrics are not implemented yet.
-		g.drawString(font, "Lyrics Unavailable", textX, 23, Glass.SUBTLE, false);
+		Glass.text(g, "Lyrics Unavailable", textX, 22, Glass.SUBTLE, false);
 	}
 }

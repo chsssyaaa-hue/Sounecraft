@@ -15,11 +15,11 @@ public class SounecraftScreen extends Screen {
 	private static final int DESIGN_WIDTH = 1152;
 	private static final int DESIGN_HEIGHT = 760;
 	private static final int DESIGN_SIDEBAR = 240;
+	private static final int GAP = 8;
 	/** Keeps the window below the Dynamic Island. */
 	private static final int TOP_SPACE = 36;
 	private static final int ROW = 20;
 	private static final int ROW_GAP = 3;
-	private static final int PLAYER_BAR = 28;
 
 	private static final String[] SOURCES = {"Offline", "Spotify", "YT Music"};
 
@@ -50,8 +50,8 @@ public class SounecraftScreen extends Screen {
 	private int page;
 	private int pages = 1;
 	private int ticks;
-	private int left, top, windowWidth, windowHeight, sidebar, pad;
-	private int contentX, contentWidth, barTop;
+	private int left, top, windowWidth, windowHeight, sidebar;
+	private int contentX, contentWidth, cardX, cardWidth, cardTop, cardHeight, artSize, artY;
 
 	public SounecraftScreen(Screen parent, LocalPlayer player) {
 		super(Component.literal("Sounecraft"));
@@ -64,7 +64,7 @@ public class SounecraftScreen extends Screen {
 		tracks = LocalPlayer.tracks();
 
 		windowHeight = height - TOP_SPACE - 4;
-		windowWidth = windowHeight * DESIGN_WIDTH / DESIGN_HEIGHT;
+		windowWidth = windowHeight * 8 / 5;
 		if (windowWidth > width - 8) {
 			windowWidth = width - 8;
 			windowHeight = windowWidth * DESIGN_HEIGHT / DESIGN_WIDTH;
@@ -72,27 +72,37 @@ public class SounecraftScreen extends Screen {
 		left = (width - windowWidth) / 2;
 		top = TOP_SPACE;
 		sidebar = windowWidth * DESIGN_SIDEBAR / DESIGN_WIDTH;
-		pad = Math.max(6, windowWidth * 24 / DESIGN_WIDTH);
-		contentX = left + sidebar + pad;
-		contentWidth = windowWidth - sidebar - pad * 2;
-		barTop = top + windowHeight - pad - PLAYER_BAR;
+		cardWidth = Math.max(96, windowWidth * 27 / 100);
+		cardX = left + windowWidth - GAP - cardWidth;
+		cardTop = top + 28;
+		cardHeight = windowHeight - 28 - GAP;
+		contentX = left + sidebar + GAP;
+		contentWidth = cardX - GAP - contentX;
 
-		int navTop = top + 22;
-		int navStep = Math.min(ROW + ROW_GAP, (windowHeight - 26) / Page.values().length);
+		int navTop = top + 26;
+		int navStep = Math.min(ROW + ROW_GAP, (windowHeight - 30) / Page.values().length);
 		for (Page entry : Page.values()) {
-			addRenderableWidget(GlassButton.nav(left + 4, navTop + entry.ordinal() * navStep, sidebar - 8, navStep - 2,
+			addRenderableWidget(GlassButton.nav(left + 5, navTop + entry.ordinal() * navStep, sidebar - 8, navStep - 2,
 					entry.label, Glass.navIcon(entry.icon), () -> current == entry, () -> {
 				current = entry;
 				rebuildWidgets();
 			}));
 		}
 
-		addRenderableWidget(GlassButton.icon(left + windowWidth - pad - 16, top + 5, 16, 16, "Close",
-				() -> Glass.ICON_CLOSE, this::onClose));
-		addRenderableWidget(GlassButton.primary(contentX + contentWidth - 70, barTop + 4, 66, 20,
-				() -> player.isPlaying() ? "Pause" : "Play",
-				() -> player.isPlaying() ? Glass.ICON_PAUSE : Glass.ICON_PLAY,
-				player::toggle));
+		addRenderableWidget(GlassButton.round(left + windowWidth - GAP - 18, top + 6, 18, "Close",
+				() -> Glass.ICON_CLOSE, false, this::onClose));
+
+		// Now Playing card: artwork, names, progress, then previous / play / next.
+		artSize = Math.max(24, Math.min(cardWidth - 24, cardHeight - 88));
+		artY = cardTop + Math.max(6, (cardHeight - artSize - 78) / 2);
+		int controlsY = artY + artSize + 48;
+		int center = cardX + cardWidth / 2;
+		addRenderableWidget(GlassButton.round(center - 40, controlsY + 3, 20, "Previous",
+				() -> Glass.ICON_PREVIOUS, false, () -> player.skip(-1)));
+		addRenderableWidget(GlassButton.round(center - 13, controlsY, 26, "Play or pause",
+				() -> player.isPlaying() ? Glass.ICON_PAUSE : Glass.ICON_PLAY, true, player::toggle));
+		addRenderableWidget(GlassButton.round(center + 20, controlsY + 3, 20, "Next",
+				() -> Glass.ICON_NEXT, false, () -> player.skip(1)));
 
 		pages = 1;
 		if (current == Page.LIBRARY) {
@@ -104,8 +114,8 @@ public class SounecraftScreen extends Screen {
 		int tabWidth = Math.min(64, (contentWidth - 4) / SOURCES.length);
 		for (int i = 0; i < SOURCES.length; i++) {
 			int index = i;
-			addRenderableWidget(new GlassButton(contentX + i * (tabWidth + 2), top + 24, tabWidth, 16,
-					() -> SOURCES[index], () -> source == index, () -> {
+			addRenderableWidget(GlassButton.tab(contentX + i * (tabWidth + 2), top + 28, tabWidth, 18,
+					SOURCES[index], () -> source == index, () -> {
 				source = index;
 				rebuildWidgets();
 			}));
@@ -114,21 +124,21 @@ public class SounecraftScreen extends Screen {
 			return;
 		}
 
-		int listTop = top + 56;
+		int listTop = top + 66;
 		int step = ROW + ROW_GAP;
-		int perPage = Math.max(1, (barTop - 4 - listTop + ROW_GAP) / step);
+		int perPage = Math.max(1, (top + windowHeight - GAP - listTop + ROW_GAP) / step);
 		pages = Math.max(1, (tracks.size() + perPage - 1) / perPage);
 		page = Math.min(page, pages - 1);
 		for (int i = 0; i < perPage && page * perPage + i < tracks.size(); i++) {
 			Path track = tracks.get(page * perPage + i);
 			addRenderableWidget(GlassButton.track(contentX, listTop + i * step, contentWidth, ROW,
 					() -> LocalPlayer.nameOf(track), () -> formatOf(track),
-					() -> track.equals(player.current()), player::isPlaying, () -> player.play(track)));
+					() -> track.equals(player.current()), () -> player.play(track)));
 		}
 		if (pages > 1) {
 			int right = contentX + contentWidth;
-			addRenderableWidget(GlassButton.subtle(right - 60, top + 42, 16, 12, () -> "<", () -> turn(-1)));
-			addRenderableWidget(GlassButton.subtle(right - 16, top + 42, 16, 12, () -> ">", () -> turn(1)));
+			addRenderableWidget(GlassButton.tab(right - 58, top + 49, 16, 14, "<", () -> false, () -> turn(-1)));
+			addRenderableWidget(GlassButton.tab(right - 16, top + 49, 16, 14, ">", () -> false, () -> turn(1)));
 		}
 	}
 
@@ -151,42 +161,61 @@ public class SounecraftScreen extends Screen {
 		}
 	}
 
+	/** No blur or tint: the world stays untouched outside the window, as the design asks. */
 	@Override
 	public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
-		super.renderBackground(g, mouseX, mouseY, delta);
+		Glass.shape(g, Glass.WINDOW, left, top, windowWidth, windowHeight);
+		Glass.shape(g, Glass.PANEL, cardX, cardTop, cardWidth, cardHeight);
+		g.fill(left + sidebar, top + 10, left + sidebar + 1, top + windowHeight - 10, Glass.TRACK);
 
-		Glass.texture(g, Glass.MAIN_PANEL_BG, left, top, windowWidth, windowHeight);
-		Glass.texture(g, Glass.SIDEBAR_BG, left, top, sidebar, windowHeight);
-		Glass.texture(g, Glass.SIDEBAR_FRAME, left, top, sidebar, windowHeight);
-		Glass.texture(g, Glass.MAIN_PANEL_FRAME, left, top, windowWidth, windowHeight);
+		Glass.text(g, "Sounecraft", left + 11, top + 10, Glass.NAVY, true);
+		Glass.text(g, current.label, contentX, top + 10, Glass.NAVY, true);
 
-		g.drawString(font, "Sounecraft", left + 8, top + 8, Glass.TEXT, false);
-		g.drawString(font, current.label, contentX, top + 9, Glass.TEXT, false);
-
-		// Player bar, available on every page.
-		g.fill(contentX, barTop - 1, contentX + contentWidth, barTop, Glass.DIVIDER);
-		Glass.texture(g, Glass.ALBUM_PLACEHOLDER, contentX, barTop + 4, 20, 20);
-		int textWidth = contentWidth - 26 - 74;
-		g.drawString(font, GlassButton.fit(font, player.displayTitle(), textWidth), contentX + 26, barTop + 5, Glass.TEXT, false);
-		g.drawString(font, GlassButton.fit(font, player.artist(), textWidth), contentX + 26, barTop + 16, Glass.MUTED, false);
-
+		renderNowPlaying(g);
 		switch (current) {
 			case HOME -> renderHome(g);
 			case LIBRARY -> renderLibrary(g);
-			case LYRICS -> renderLyrics(g);
+			case LYRICS -> renderMessage(g, "Lyrics Unavailable", "Lyrics support comes later");
 			case ABOUT -> renderMessage(g, "Sounecraft " + version(), "In-game music experience");
 			default -> renderMessage(g, current.label, "Not available yet");
 		}
 	}
 
+	private void renderNowPlaying(GuiGraphics g) {
+		int center = cardX + cardWidth / 2;
+		Glass.texture(g, Glass.ALBUM_PLACEHOLDER, center - artSize / 2, artY, artSize, artSize);
+		Glass.centered(g, player.displayTitle(), center, artY + artSize + 6, cardWidth - 10, Glass.NAVY, true);
+		Glass.centered(g, player.artist(), center, artY + artSize + 18, cardWidth - 10, Glass.SLATE, false);
+
+		float duration = player.duration();
+		float position = Math.min(player.position(), duration);
+		int barX = cardX + 10;
+		int barWidth = cardWidth - 20;
+		int barY = artY + artSize + 31;
+		g.fill(barX, barY, barX + barWidth, barY + 2, Glass.TRACK);
+		if (duration > 0) {
+			g.fill(barX, barY, barX + Math.round(barWidth * position / duration), barY + 2, Glass.NAVY);
+		}
+		String total = clock(duration);
+		Glass.text(g, clock(position), barX, barY + 4, Glass.SLATE, false);
+		Glass.text(g, total, barX + barWidth - Glass.width(total, false), barY + 4, Glass.SLATE, false);
+	}
+
+	private static String clock(float seconds) {
+		int whole = (int) seconds;
+		return String.format(Locale.ROOT, "%d:%02d", whole / 60, whole % 60);
+	}
+
 	private void renderHome(GuiGraphics g) {
-		int centerX = contentX + contentWidth / 2;
-		int space = barTop - (top + 24);
-		int art = Math.max(32, Math.min(96, space - 40));
-		int artY = top + 24 + (space - art - 30) / 2;
-		Glass.texture(g, Glass.ALBUM_PLACEHOLDER, centerX - art / 2, artY, art, art);
-		g.drawCenteredString(font, GlassButton.fit(font, player.displayTitle(), contentWidth), centerX, artY + art + 6, Glass.TEXT);
-		g.drawCenteredString(font, GlassButton.fit(font, player.artist(), contentWidth), centerX, artY + art + 18, Glass.MUTED);
+		String offline = tracks.size() == 1 ? "1 song" : tracks.size() + " songs";
+		String[][] rows = {{"Offline Music", offline}, {"Spotify", "Not connected"}, {"YouTube Music", "Not connected"}};
+		int y = top + 28;
+		for (String[] row : rows) {
+			Glass.shape(g, Glass.ROW, contentX, y, contentWidth, 32);
+			Glass.text(g, Glass.fit(row[0], contentWidth - 16, true), contentX + 9, y + 6, Glass.NAVY, true);
+			Glass.text(g, Glass.fit(row[1], contentWidth - 16, false), contentX + 9, y + 18, Glass.SLATE, false);
+			y += 36;
+		}
 	}
 
 	private void renderLibrary(GuiGraphics g) {
@@ -195,30 +224,20 @@ public class SounecraftScreen extends Screen {
 					"Not available yet");
 			return;
 		}
-		g.drawString(font, tracks.size() == 1 ? "1 song" : tracks.size() + " songs", contentX, top + 44, Glass.SUBTLE, false);
+		Glass.text(g, tracks.size() == 1 ? "1 song" : tracks.size() + " songs", contentX, top + 52, Glass.SLATE, false);
 		if (pages > 1) {
-			g.drawCenteredString(font, (page + 1) + "/" + pages, contentX + contentWidth - 30, top + 44, Glass.MUTED);
+			Glass.centered(g, (page + 1) + "/" + pages, contentX + contentWidth - 29, top + 52, 24, Glass.SLATE, false);
 		}
 		if (tracks.isEmpty()) {
-			renderMessage(g, "No tracks yet", "Add .mp3 or .ogg files to play");
+			renderMessage(g, "No tracks yet", "Add .mp3 or .ogg files");
 		}
-	}
-
-	private void renderLyrics(GuiGraphics g) {
-		// The 480x160 placeholder, kept at 3:1.
-		int w = Math.min(180, contentWidth);
-		int h = w / 3;
-		int x = contentX + (contentWidth - w) / 2;
-		int y = top + 24 + (barTop - top - 24 - h) / 2;
-		Glass.texture(g, Glass.LYRICS_PLACEHOLDER, x, y, w, h);
-		g.drawCenteredString(font, "Lyrics Unavailable", x + w / 2, y + (h - 8) / 2, Glass.TEXT);
 	}
 
 	private void renderMessage(GuiGraphics g, String heading, String detail) {
 		int centerX = contentX + contentWidth / 2;
-		int midY = (top + 24 + barTop) / 2;
-		g.drawCenteredString(font, GlassButton.fit(font, heading, contentWidth), centerX, midY - 10, Glass.TEXT);
-		g.drawCenteredString(font, GlassButton.fit(font, detail, contentWidth), centerX, midY + 4, Glass.SUBTLE);
+		int midY = top + windowHeight / 2;
+		Glass.centered(g, heading, centerX, midY - 10, contentWidth, Glass.NAVY, true);
+		Glass.centered(g, detail, centerX, midY + 4, contentWidth, Glass.SLATE, false);
 	}
 
 	private static String version() {

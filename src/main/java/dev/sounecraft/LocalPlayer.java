@@ -10,6 +10,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundSource;
 import org.lwjgl.openal.AL10;
+import org.lwjgl.openal.AL11;
 import org.lwjgl.stb.STBVorbis;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
@@ -47,6 +48,8 @@ public final class LocalPlayer {
 	private int source;
 	private int buffer;
 	private boolean loading;
+	private Path requested;
+	private float duration;
 	private int loadGeneration;
 	private Path current;
 	private String title = "No music";
@@ -166,7 +169,31 @@ public final class LocalPlayer {
 		return current;
 	}
 
+	/** Plays the next (+1) or previous (-1) file in the folder, wrapping at the ends. */
+	void skip(int step) {
+		List<Path> files = tracks();
+		if (files.isEmpty()) {
+			return;
+		}
+		// While a file is still loading, step from it so quick taps keep moving.
+		Path from = loading && requested != null ? requested : current;
+		int index = from == null ? -1 : files.indexOf(from);
+		int next = index < 0 ? (step > 0 ? 0 : files.size() - 1) : Math.floorMod(index + step, files.size());
+		play(files.get(next));
+	}
+
+	/** Seconds into the current track. */
+	float position() {
+		return hasSource() ? AL10.alGetSourcef(source, AL11.AL_SEC_OFFSET) : 0;
+	}
+
+	/** Length of the current track in seconds, or 0 when nothing is loaded. */
+	float duration() {
+		return hasSource() && !loading ? duration : 0;
+	}
+
 	void play(Path file) {
+		requested = file;
 		releaseAudio();
 		load(() -> decode(file));
 	}
@@ -312,6 +339,7 @@ public final class LocalPlayer {
 		buffer = AL10.alGenBuffers();
 		AL10.alBufferData(buffer, track.channels() == 1 ? AL10.AL_FORMAT_MONO16 : AL10.AL_FORMAT_STEREO16,
 				track.pcm(), track.sampleRate());
+		duration = (float) track.pcm().limit() / track.channels() / track.sampleRate();
 		LibCStdlib.free(track.pcm());
 		AL10.alSourcei(source, AL10.AL_BUFFER, buffer);
 		// Not positioned in the world: it sounds the same wherever the player looks.

@@ -111,6 +111,23 @@ final class Glass {
 		g.drawString(font, styled(text, bold), x, y, color, false);
 	}
 
+	/** Splits text into at most maxLines lines; the last one is shortened if needed. */
+	static java.util.List<String> wrap(String text, int maxWidth, boolean bold, int maxLines) {
+		java.util.List<String> lines = new java.util.ArrayList<>();
+		String line = "";
+		for (String word : text.split(" ")) {
+			String longer = line.isEmpty() ? word : line + " " + word;
+			if (!line.isEmpty() && width(longer, bold) > maxWidth && lines.size() < maxLines - 1) {
+				lines.add(line);
+				line = word;
+			} else {
+				line = longer;
+			}
+		}
+		lines.add(fit(line, maxWidth, bold));
+		return lines;
+	}
+
 	static void centered(GuiGraphics g, String text, int centerX, int y, int maxWidth, int color, boolean bold) {
 		String fitted = fit(text, maxWidth, bold);
 		text(g, fitted, centerX - width(fitted, bold) / 2, y, color, bold);

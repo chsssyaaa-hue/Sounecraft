@@ -2,12 +2,14 @@ package dev.sounecraft;
 
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /** One glass window: navigation sidebar on the left, page content on the right. */
 public class SounecraftScreen extends Screen {
@@ -45,6 +47,11 @@ public class SounecraftScreen extends Screen {
 	private final Screen parent;
 	private final LocalPlayer player;
 	private Page current = Page.HOME;
+	private Path lyricsTrack;
+	private EditBox searchBox;
+	private String query = "";
+	private int resultPage;
+	private int lyricsRevision;
 	private List<Path> tracks = List.of();
 	private int source;
 	private int page;
@@ -106,10 +113,121 @@ public class SounecraftScreen extends Screen {
 		addRenderableWidget(GlassButton.round(center + 20, controlsY + 3, 20, "Next",
 				() -> Glass.ICON_NEXT, false, () -> player.skip(1)));
 
+		lyricsRevision = Lyrics.revision();
+		if (!Objects.equals(lyricsTrack, player.current())) {
+			lyricsTrack = player.current();
+			query = lyricsTrack == null ? "" : LyricsText.query(LocalPlayer.nameOf(lyricsTrack));
+			resultPage = 0;
+		}
 		pages = 1;
+		if (current == Page.LYRICS) {
+			addLyricsWidgets();
+		}
 		if (current == Page.LIBRARY) {
 			addLibraryWidgets();
 		}
+	}
+
+	/** Either the search form with its results, or the controls for the saved choice. */
+	private void addLyricsWidgets() {
+		Path track = lyricsTrack;
+		if (track == null) {
+			return;
+		}
+		int bottom = top + windowHeight - GAP - 18;
+		if (Lyrics.choice(track) != null) {
+			int w = (contentWidth - 8) / 3;
+			addRenderableWidget(GlassButton.tab(contentX, bottom, w, 18, "- 0.5s",
+					() -> false, () -> Lyrics.shift(track, -0.5f)));
+			addRenderableWidget(GlassButton.tab(contentX + w + 4, bottom, w, 18, "+ 0.5s",
+					() -> false, () -> Lyrics.shift(track, 0.5f)));
+			addRenderableWidget(GlassButton.tab(contentX + (w + 4) * 2, bottom, w, 18, "Change",
+					() -> false, () -> Lyrics.remove(track)));
+			return;
+		}
+
+		searchBox = new EditBox(font, contentX, top + 28, contentWidth - 54, 16, Component.literal("Song and artist"));
+		searchBox.setMaxLength(150);
+		searchBox.setValue(query);
+		searchBox.setResponder(value -> query = value);
+		addRenderableWidget(searchBox);
+		addRenderableWidget(GlassButton.tab(contentX + contentWidth - 50, top + 27, 50, 18, "Search",
+				() -> false, () -> {
+			resultPage = 0;
+			Lyrics.search(track, query);
+		}));
+
+		List<Lyrics.Result> results = Lyrics.results(track);
+		int listTop = top + 50;
+		int step = ROW + ROW_GAP;
+		int perPage = Math.max(1, (bottom - 2 - listTop) / step);
+		int resultPages = Math.max(1, (results.size() + perPage - 1) / perPage);
+		resultPage = Math.min(resultPage, resultPages - 1);
+		for (int i = 0; i < perPage && resultPage * perPage + i < results.size(); i++) {
+			Lyrics.Result result = results.get(resultPage * perPage + i);
+			String label = result.title() + " - " + result.artist();
+			String badge = clock(result.duration()) + (result.synced() != null ? " Synced" : " Text");
+			addRenderableWidget(GlassButton.track(contentX, listTop + i * step, contentWidth, ROW,
+					() -> label, () -> badge, () -> false, () -> Lyrics.choose(track, result)));
+		}
+		if (resultPages > 1) {
+			addRenderableWidget(GlassButton.tab(contentX, bottom + 2, 24, 14, "<", () -> false, () -> {
+				resultPage = Math.floorMod(resultPage - 1, resultPages);
+				rebuildWidgets();
+			}));
+			addRenderableWidget(GlassButton.tab(contentX + contentWidth - 24, bottom + 2, 24, 14, ">", () -> false, () -> {
+				resultPage = Math.floorMod(resultPage + 1, resultPages);
+				rebuildWidgets();
+			}));
+		}
+	}
+
+	private void renderLyrics(GuiGraphics g) {
+		if (lyricsTrack == null) {
+			renderMessage(g, "Lyrics Unavailable", "Play a song first");
+			return;
+		}
+		int centerX = contentX + contentWidth / 2;
+		Lyrics.Choice choice = Lyrics.choice(lyricsTrack);
+		if (choice == null) {
+			String status = Lyrics.status(lyricsTrack);
+			if (Lyrics.results(lyricsTrack).isEmpty()) {
+				renderMessage(g, status.isEmpty() ? "Lyrics Unavailable" : status, "Search, then tap the right song");
+			}
+			return;
+		}
+
+		Glass.centered(g, choice.title + " - " + choice.artist, centerX, top + 26, contentWidth, Glass.SLATE, false);
+		int middle = top + windowHeight / 2;
+		List<LyricsText.Line> lines = choice.lines();
+		if (lines.isEmpty()) {
+			// No time stamps: show the beginning of the text.
+			int y = top + 40;
+			for (String line : choice.plain.split("\\R")) {
+				if (y > top + windowHeight - 40) {
+					break;
+				}
+				Glass.centered(g, line, centerX, y, contentWidth, Glass.NAVY, false);
+				y += 11;
+			}
+			return;
+		}
+		int index = LyricsText.indexAt(lines, player.position() - choice.offset);
+		if (index > 0) {
+			Glass.centered(g, lines.get(index - 1).text(), centerX, middle - 30, contentWidth, Glass.SLATE, false);
+		}
+		String sung = player.lyricLine();
+		var wrapped = Glass.wrap(sung == null ? "" : sung, contentWidth, true, 3);
+		int y = middle - wrapped.size() * 6;
+		for (String line : wrapped) {
+			Glass.centered(g, line, centerX, y, contentWidth, Glass.NAVY, true);
+			y += 12;
+		}
+		if (index + 1 < lines.size()) {
+			Glass.centered(g, lines.get(index + 1).text(), centerX, middle + 24, contentWidth, Glass.SLATE, false);
+		}
+		Glass.centered(g, String.format(Locale.ROOT, "Offset %+.1fs", choice.offset), centerX,
+				top + windowHeight - GAP - 30, contentWidth, Glass.SLATE, false);
 	}
 
 	private void addLibraryWidgets() {
@@ -157,6 +275,9 @@ public class SounecraftScreen extends Screen {
 	/** Picks up files added, moved or deleted while the screen is open. */
 	@Override
 	public void tick() {
+		if (Lyrics.revision() != lyricsRevision || !Objects.equals(lyricsTrack, player.current())) {
+			rebuildWidgets();
+		}
 		if (++ticks % 40 == 0 && !LocalPlayer.tracks().equals(tracks)) {
 			tracks = LocalPlayer.tracks();
 			rebuildWidgets();
@@ -177,7 +298,7 @@ public class SounecraftScreen extends Screen {
 		switch (current) {
 			case HOME -> renderHome(g);
 			case LIBRARY -> renderLibrary(g);
-			case LYRICS -> renderMessage(g, "Lyrics Unavailable", "Lyrics support comes later");
+			case LYRICS -> renderLyrics(g);
 			case ABOUT -> renderMessage(g, "Sounecraft " + version(), "In-game music experience");
 			default -> renderMessage(g, current.label, "Not available yet");
 		}

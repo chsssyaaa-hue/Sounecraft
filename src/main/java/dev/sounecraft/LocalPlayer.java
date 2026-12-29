@@ -186,6 +186,17 @@ public final class LocalPlayer {
 		play(files.get(next));
 	}
 
+	/** The sung line right now, or null when there are no synced lyrics for this track. */
+	String lyricLine() {
+		Lyrics.Choice choice = duration() > 0 ? Lyrics.choice(current) : null;
+		if (choice == null || choice.lines().isEmpty()) {
+			return null;
+		}
+		int index = LyricsText.indexAt(choice.lines(), position() - choice.offset);
+		String line = index < 0 ? "" : choice.lines().get(index).text();
+		return line.isEmpty() ? "\u266A" : line;
+	}
+
 	/** Seconds into the current track. */
 	float position() {
 		return hasSource() ? AL10.alGetSourcef(source, AL11.AL_SEC_OFFSET) : 0;

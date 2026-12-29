@@ -23,9 +23,19 @@ public final class DynamicIsland {
 
 		int textX = left + INSET + ART + 11;
 		int textWidth = left + WIDTH - INSET - 6 - textX;
+		// While synced lyrics are running, the sung line takes the place of title and artist.
+		String lyric = player.lyricLine();
+		if (lyric != null) {
+			var lines = Glass.wrap(lyric, textWidth, true, 2);
+			int y = lines.size() == 1 ? 11 : 5;
+			for (String line : lines) {
+				Glass.text(g, line, textX, y, Glass.TEXT, true);
+				y += 12;
+			}
+			return;
+		}
 		Glass.text(g, Glass.fit(player.displayTitle(), textWidth, true), textX, 2, Glass.TEXT, true);
 		Glass.text(g, Glass.fit(player.artist(), textWidth, false), textX, 13, Glass.MUTED, false);
-		// Lyrics are not implemented yet.
 		Glass.text(g, "Lyrics Unavailable", textX, 22, Glass.SUBTLE, false);
 	}
 }

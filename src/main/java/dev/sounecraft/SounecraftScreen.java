@@ -63,14 +63,16 @@ public class SounecraftScreen extends Screen {
 	protected void init() {
 		tracks = LocalPlayer.tracks();
 
-		windowHeight = height - TOP_SPACE - 4;
+		int available = height - TOP_SPACE - 4;
+		// About three quarters of the screen height, but never too small to use.
+		windowHeight = Math.min(available, Math.max(210, height * 72 / 100));
 		windowWidth = windowHeight * 8 / 5;
 		if (windowWidth > width - 8) {
 			windowWidth = width - 8;
 			windowHeight = windowWidth * DESIGN_HEIGHT / DESIGN_WIDTH;
 		}
 		left = (width - windowWidth) / 2;
-		top = TOP_SPACE;
+		top = TOP_SPACE + Math.max(0, (available - windowHeight) / 2);
 		sidebar = windowWidth * DESIGN_SIDEBAR / DESIGN_WIDTH;
 		cardWidth = Math.max(96, windowWidth * 27 / 100);
 		cardX = left + windowWidth - GAP - cardWidth;
@@ -229,7 +231,7 @@ public class SounecraftScreen extends Screen {
 			Glass.centered(g, (page + 1) + "/" + pages, contentX + contentWidth - 29, top + 52, 24, Glass.SLATE, false);
 		}
 		if (tracks.isEmpty()) {
-			renderMessage(g, "No tracks yet", "Add .mp3 or .ogg files");
+			renderMessage(g, "No tracks yet", "Add .mp3, .m4a or .ogg files");
 		}
 	}
 

@@ -9,6 +9,8 @@ repositories {
 dependencies {
 	// MP3 decoder (LGPL), bundled inside the mod jar.
 	include(implementation("javazoom:jlayer:1.0.1"))
+	// AAC/M4A decoder (public domain), bundled too.
+	include(implementation("de.sfuhrm:jaad:0.8.7"))
 
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings loom.officialMojangMappings()

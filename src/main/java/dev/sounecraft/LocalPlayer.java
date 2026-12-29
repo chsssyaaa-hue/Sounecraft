@@ -9,6 +9,8 @@ import javazoom.jl.decoder.SampleBuffer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundSource;
+import net.sourceforge.jaad.mp4.MP4Container;
+import net.sourceforge.jaad.mp4.api.AudioTrack;
 import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.AL11;
 import org.lwjgl.stb.STBVorbis;
@@ -20,7 +22,9 @@ import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
 import java.nio.charset.StandardCharsets;
@@ -151,7 +155,7 @@ public final class LocalPlayer {
 	/** The supported files in the music folder, sorted by path. */
 	static List<Path> tracks() {
 		try (Stream<Path> list = Files.list(musicFolder())) {
-			return list.filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).matches(".*\\.(mp3|ogg)"))
+			return list.filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).matches(".*\\.(mp3|ogg|m4a)"))
 					.sorted()
 					.toList();
 		} catch (IOException e) {
@@ -248,7 +252,11 @@ public final class LocalPlayer {
 			byte[] bytes = Files.readAllBytes(file);
 			String format = sniff(bytes);
 			String name = nameOf(file);
-			Track track = format.equals("MP3 or AAC") ? decodeMp3(file, name, bytes) : decodeVorbis(file, name, bytes);
+			Track track = switch (format) {
+				case "MP3 or AAC" -> decodeMp3(file, name, bytes);
+				case "M4A/MP4" -> decodeM4a(file, name);
+				default -> decodeVorbis(file, name, bytes);
+			};
 			if (track == null) {
 				String problem = "Can't play: " + format;
 				LOGGER.warn("Skipping unreadable file {} (detected format: {}, {} bytes)", file, format, bytes.length);
@@ -306,6 +314,47 @@ public final class LocalPlayer {
 		}
 		pcm.flip();
 		return new Track(file, name, pcm, channels, sampleRate);
+	}
+
+	/** AAC audio in an MP4 container. Returns null if there is none we can play. */
+	private static Track decodeM4a(Path file, String name) throws IOException {
+		try (RandomAccessFile input = new RandomAccessFile(file.toFile(), "r")) {
+			List<net.sourceforge.jaad.mp4.api.Track> audio =
+					new MP4Container(input).getMovie().getTracks(AudioTrack.AudioCodec.AAC);
+			if (audio.isEmpty()) {
+				return null;
+			}
+			AudioTrack source = (AudioTrack) audio.get(0);
+			net.sourceforge.jaad.aac.Decoder decoder =
+					new net.sourceforge.jaad.aac.Decoder(source.getDecoderSpecificInfo());
+			net.sourceforge.jaad.aac.SampleBuffer output = new net.sourceforge.jaad.aac.SampleBuffer();
+			List<short[]> frames = new ArrayList<>();
+			int total = 0;
+			int channels = 0;
+			int sampleRate = 0;
+			while (source.hasMoreFrames()) {
+				decoder.decodeFrame(source.readNextFrame().getData(), output);
+				channels = output.getChannels();
+				sampleRate = output.getSampleRate();
+				byte[] data = output.getData();
+				short[] frame = new short[data.length / 2];
+				ByteBuffer.wrap(data)
+						.order(output.isBigEndian() ? ByteOrder.BIG_ENDIAN : ByteOrder.LITTLE_ENDIAN)
+						.asShortBuffer()
+						.get(frame);
+				frames.add(frame);
+				total += frame.length;
+			}
+			if (total == 0 || channels > 2) {
+				return null;
+			}
+			ShortBuffer pcm = LibCStdlib.malloc((long) total * Short.BYTES).asShortBuffer();
+			for (short[] frame : frames) {
+				pcm.put(frame);
+			}
+			pcm.flip();
+			return new Track(file, name, pcm, channels, sampleRate);
+		}
 	}
 
 	/** Guesses what a file really contains from its first bytes, whatever its name says. */

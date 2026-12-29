@@ -1,15 +1,10 @@
 package dev.sounecraft;
 
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.phys.Vec3;
-import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -33,40 +28,16 @@ final class WorldLyrics {
 	private static List<Word> fading = List.of();
 	private static String key = "";
 	private static long changedAt;
-	private static Boolean enabled;
 
 	private WorldLyrics() {
 	}
 
-	private static Path offMarker() {
-		return FabricLoader.getInstance().getGameDir().resolve("Sounecraft").resolve("world_lyrics_off");
-	}
-
-	static boolean enabled() {
-		if (enabled == null) {
-			enabled = !Files.exists(offMarker());
-		}
-		return enabled;
-	}
-
-	static void setEnabled(boolean value) {
-		enabled = value;
-		try {
-			if (value) {
-				Files.deleteIfExists(offMarker());
-			} else {
-				Files.createDirectories(offMarker().getParent());
-				Files.writeString(offMarker(), "");
-			}
-		} catch (IOException e) {
-			LoggerFactory.getLogger("sounecraft").warn("Could not save the World Lyrics setting", e);
-		}
-	}
-
 	static void render(GuiGraphics g, LocalPlayer player) {
 		Minecraft client = Minecraft.getInstance();
-		LocalPlayer.Sung sung = enabled() && client.level != null ? player.sung() : null;
-		String newKey = sung == null ? "" : sung.track() + "#" + sung.index();
+		LocalPlayer.Sung sung = Settings.on(Settings.Key.WORLD_LYRICS) && client.level != null ? player.sung() : null;
+		// Changing a placement option lays the line out again.
+		String newKey = sung == null ? "" : sung.track() + "#" + sung.index() + Settings.get(Settings.Key.WORLD_SIZE)
+				+ Settings.get(Settings.Key.WORLD_HEIGHT) + Settings.get(Settings.Key.WORLD_SHAPE);
 		if (!newKey.equals(key)) {
 			key = newKey;
 			changedAt = System.nanoTime();
@@ -79,8 +50,9 @@ final class WorldLyrics {
 			return;
 		}
 
+		boolean animate = Settings.on(Settings.Key.ANIMATION);
 		float since = (System.nanoTime() - changedAt) / 1e9f;
-		if (since < FADE_OUT) {
+		if (animate && since < FADE_OUT) {
 			for (Word word : fading) {
 				draw(g, client, word, 1 - since / FADE_OUT, 0);
 			}
@@ -90,7 +62,7 @@ final class WorldLyrics {
 		}
 		for (int i = 0; i < words.size(); i++) {
 			// The words pop in one after another at the start of the line.
-			float shown = Math.max(0, Math.min(1, (sung.age() - i * 0.09f) / 0.22f));
+			float shown = animate ? Math.max(0, Math.min(1, (sung.age() - i * 0.09f) / 0.22f)) : 1;
 			if (shown > 0) {
 				draw(g, client, words.get(i), shown, (1 - shown) * 7);
 			}
@@ -103,9 +75,20 @@ final class WorldLyrics {
 		List<String> row = new ArrayList<>();
 		int rowWidth = 0;
 		int space = 9;
+		double size = switch (Settings.get(Settings.Key.WORLD_SIZE)) {
+			case "Small" -> DEGREES_PER_PIXEL * 0.7;
+			case "Large" -> DEGREES_PER_PIXEL * 1.35;
+			default -> DEGREES_PER_PIXEL;
+		};
+		double lift = switch (Settings.get(Settings.Key.WORLD_HEIGHT)) {
+			case "Low" -> -10;
+			case "High" -> 12;
+			default -> 0;
+		};
+		double bend = Settings.get(Settings.Key.WORLD_SHAPE).equals("Flat") ? 0 : 1;
 		for (String text : texts) {
 			int width = Glass.width(text, true);
-			if (!row.isEmpty() && (rowWidth + space + width) * DEGREES_PER_PIXEL > MAX_ROW_DEGREES) {
+			if (!row.isEmpty() && (rowWidth + space + width) * size > MAX_ROW_DEGREES) {
 				rows.add(row);
 				row = new ArrayList<>();
 				rowWidth = 0;
@@ -118,7 +101,7 @@ final class WorldLyrics {
 		Vec3 eye = camera.position();
 		double yaw = camera.yRot();
 		// Above the horizon, following the view only within the sky.
-		double elevation = Math.max(12, Math.min(38, 18 - camera.xRot()));
+		double elevation = Math.max(12, Math.min(38, 18 - camera.xRot())) + lift;
 		List<Word> placed = new ArrayList<>();
 		for (int r = 0; r < rows.size(); r++) {
 			int total = -space;
@@ -128,15 +111,15 @@ final class WorldLyrics {
 			double x = -total / 2.0;
 			for (String text : rows.get(r)) {
 				int width = Glass.width(text, true);
-				double from = x * DEGREES_PER_PIXEL;
-				double to = (x + width) * DEGREES_PER_PIXEL;
+				double from = x * size;
+				double to = (x + width) * size;
 				double middle = (from + to) / 2;
-				double base = elevation - r * 14 * DEGREES_PER_PIXEL;
+				double base = elevation - r * 14 * size;
 				placed.add(new Word(text, width,
-						point(eye, yaw + from, base - droop(from)),
-						point(eye, yaw + to, base - droop(to)),
-						point(eye, yaw + middle, base - droop(middle)),
-						point(eye, yaw + middle, base - droop(middle) + DEGREES_PER_PIXEL)));
+						point(eye, yaw + from, base - droop(from) * bend),
+						point(eye, yaw + to, base - droop(to) * bend),
+						point(eye, yaw + middle, base - droop(middle) * bend),
+						point(eye, yaw + middle, base - droop(middle) * bend + size)));
 				x += width + space;
 			}
 		}

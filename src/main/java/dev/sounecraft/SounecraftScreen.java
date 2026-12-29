@@ -51,6 +51,7 @@ public class SounecraftScreen extends Screen {
 	private EditBox searchBox;
 	private String query = "";
 	private int resultPage;
+	private int settingsPage;
 	private int lyricsRevision;
 	private List<Path> tracks = List.of();
 	private int source;
@@ -72,7 +73,12 @@ public class SounecraftScreen extends Screen {
 
 		int available = height - TOP_SPACE - 4;
 		// About three quarters of the screen height, but never too small to use.
-		windowHeight = Math.min(available, Math.max(210, height * 72 / 100));
+		int percent = switch (Settings.get(Settings.Key.MENU_SIZE)) {
+			case "Small" -> 62;
+			case "Large" -> 86;
+			default -> 72;
+		};
+		windowHeight = Math.min(available, Math.max(percent < 72 ? 190 : 210, height * percent / 100));
 		windowWidth = windowHeight * 8 / 5;
 		if (windowWidth > width - 8) {
 			windowWidth = width - 8;
@@ -124,11 +130,7 @@ public class SounecraftScreen extends Screen {
 			addLyricsWidgets();
 		}
 		if (current == Page.SETTINGS) {
-			addRenderableWidget(GlassButton.tab(contentX, top + 28, contentWidth, ROW,
-					WorldLyrics.enabled() ? "World Lyrics: On" : "World Lyrics: Off", WorldLyrics::enabled, () -> {
-				WorldLyrics.setEnabled(!WorldLyrics.enabled());
-				rebuildWidgets();
-			}));
+			addSettingsWidgets();
 		}
 		if (current == Page.LIBRARY) {
 			addLibraryWidgets();
@@ -226,7 +228,7 @@ public class SounecraftScreen extends Screen {
 		String sung = player.lyricLine();
 		var wrapped = Glass.wrap(sung == null ? "" : sung, contentWidth, true, 3);
 		LocalPlayer.Sung now = player.sung();
-		float enter = now == null ? 1 : Math.max(0, Math.min(1, now.age() / 0.25f));
+		float enter = now == null || !Settings.on(Settings.Key.ANIMATION) ? 1 : Math.max(0, Math.min(1, now.age() / 0.25f));
 		int y = middle - wrapped.size() * 6 + Math.round((1 - enter) * 10);
 		int color = Math.max(8, Math.round(enter * 255)) << 24 | Glass.NAVY & 0xFFFFFF;
 		for (String line : wrapped) {
@@ -272,6 +274,36 @@ public class SounecraftScreen extends Screen {
 		}
 	}
 
+	/** One button per option; tapping it moves to the next value. */
+	private void addSettingsWidgets() {
+		Settings.Key[] keys = Settings.Key.values();
+		int listTop = top + 28;
+		int step = ROW + ROW_GAP;
+		int perPage = Math.max(1, (top + windowHeight - GAP - 18 - listTop) / step);
+		int count = (keys.length + perPage - 1) / perPage;
+		settingsPage = Math.min(settingsPage, count - 1);
+		for (int i = 0; i < perPage && settingsPage * perPage + i < keys.length; i++) {
+			Settings.Key key = keys[settingsPage * perPage + i];
+			addRenderableWidget(GlassButton.track(contentX, listTop + i * step, contentWidth, ROW,
+					() -> key.label, () -> Settings.get(key), () -> false, () -> {
+				Settings.next(key);
+				// The menu size changes the whole layout.
+				rebuildWidgets();
+			}));
+		}
+		if (count > 1) {
+			int bottom = top + windowHeight - GAP - 14;
+			addRenderableWidget(GlassButton.tab(contentX, bottom, 24, 14, "<", () -> false, () -> {
+				settingsPage = Math.floorMod(settingsPage - 1, count);
+				rebuildWidgets();
+			}));
+			addRenderableWidget(GlassButton.tab(contentX + contentWidth - 24, bottom, 24, 14, ">", () -> false, () -> {
+				settingsPage = Math.floorMod(settingsPage + 1, count);
+				rebuildWidgets();
+			}));
+		}
+	}
+
 	private void turn(int step) {
 		page = Math.floorMod(page + step, pages);
 		rebuildWidgets();
@@ -310,7 +342,7 @@ public class SounecraftScreen extends Screen {
 			case LIBRARY -> renderLibrary(g);
 			case LYRICS -> renderLyrics(g);
 			case SETTINGS -> {
-				// Only the button added in init.
+				// Only the buttons added in init.
 			}
 			case ABOUT -> renderMessage(g, "Sounecraft " + version(), "In-game music experience");
 			default -> renderMessage(g, current.label, "Not available yet");
@@ -319,7 +351,7 @@ public class SounecraftScreen extends Screen {
 
 	private void renderNowPlaying(GuiGraphics g) {
 		int center = cardX + cardWidth / 2;
-		Glass.texture(g, Glass.ALBUM_PLACEHOLDER, center - artSize / 2, artY, artSize, artSize);
+		Glass.texture(g, CoverArt.texture(), center - artSize / 2, artY, artSize, artSize);
 		Glass.centered(g, player.displayTitle(), center, artY + artSize + 6, cardWidth - 10, Glass.NAVY, true);
 		Glass.centered(g, player.artist(), center, artY + artSize + 18, cardWidth - 10, Glass.SLATE, false);
 

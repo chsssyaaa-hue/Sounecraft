@@ -42,7 +42,7 @@ import java.util.stream.Stream;
 public final class LocalPlayer {
 	private static final Logger LOGGER = LoggerFactory.getLogger("sounecraft");
 
-	private record Track(Path file, String title, ShortBuffer pcm, int channels, int sampleRate) {
+	private record Track(Path file, String title, ShortBuffer pcm, int channels, int sampleRate, int[] cover) {
 	}
 
 	private record LoadResult(Track track, String problem) {
@@ -55,6 +55,8 @@ public final class LocalPlayer {
 	private Path requested;
 	private float duration;
 	private int loadGeneration;
+	/** True from the moment a song starts until its end has been handled. */
+	private boolean awaitingEnd;
 	private Path current;
 	private String title = "No music";
 
@@ -117,10 +119,34 @@ public final class LocalPlayer {
 
 	/** Keeps the volume in step with the game's Jukebox/Note Blocks and Master sliders. */
 	public void tick() {
-		if (hasSource()) {
-			AL10.alSourcef(source, AL10.AL_GAIN,
-					Minecraft.getInstance().options.getFinalSoundSourceVolume(SoundSource.RECORDS));
+		if (!hasSource()) {
+			return;
 		}
+		float volume = Integer.parseInt(Settings.get(Settings.Key.VOLUME).replace("%", "")) / 100f;
+		AL10.alSourcef(source, AL10.AL_GAIN,
+				volume * Minecraft.getInstance().options.getFinalSoundSourceVolume(SoundSource.RECORDS));
+		// A source stops by itself only when the song has finished.
+		if (awaitingEnd && !loading && AL10.alGetSourcei(source, AL10.AL_SOURCE_STATE) == AL10.AL_STOPPED) {
+			awaitingEnd = false;
+			if (Settings.on(Settings.Key.AUTO_NEXT)) {
+				playFollowing();
+			}
+		}
+	}
+
+	/** The next readable song after the current one, wrapping around; broken files are passed over. */
+	private void playFollowing() {
+		Path finished = current;
+		releaseAudio();
+		load(() -> {
+			List<Path> files = tracks();
+			int from = files.indexOf(finished);
+			LoadResult result = new LoadResult(null, "No music files");
+			for (int i = 1; i <= files.size() && result.track() == null; i++) {
+				result = decode(files.get((from + i) % files.size()));
+			}
+			return result;
+		});
 	}
 
 	// The source disappears if Minecraft restarts its sound engine.
@@ -251,10 +277,12 @@ public final class LocalPlayer {
 						LOGGER.warn("Could not load music", error);
 						releaseAudio();
 						current = null;
+						CoverArt.use(null);
 						title = "Playback error";
 					} else if (result == null || result.track() == null) {
 						releaseAudio();
 						current = null;
+						CoverArt.use(null);
 						title = result != null && result.problem() != null ? result.problem() : "Playback error";
 					} else {
 						start(result.track());
@@ -294,7 +322,8 @@ public final class LocalPlayer {
 				LOGGER.warn("Skipping unreadable file {} (detected format: {}, {} bytes)", file, format, bytes.length);
 				return new LoadResult(null, problem);
 			}
-			return new LoadResult(track, null);
+			return new LoadResult(new Track(track.file(), track.title(), track.pcm(), track.channels(),
+					track.sampleRate(), CoverArt.read(file, bytes)), null);
 		} catch (IOException | BitstreamException | DecoderException | RuntimeException e) {
 			LOGGER.warn("Skipping {}", file, e);
 			return new LoadResult(null, "Damaged file");
@@ -315,7 +344,7 @@ public final class LocalPlayer {
 				LibCStdlib.free(pcm);
 				return null;
 			}
-			return new Track(file, name, pcm, channels.get(0), sampleRate.get(0));
+			return new Track(file, name, pcm, channels.get(0), sampleRate.get(0), null);
 		} finally {
 			MemoryUtil.memFree(data);
 		}
@@ -345,7 +374,7 @@ public final class LocalPlayer {
 			pcm.put(frame);
 		}
 		pcm.flip();
-		return new Track(file, name, pcm, channels, sampleRate);
+		return new Track(file, name, pcm, channels, sampleRate, null);
 	}
 
 	/** AAC audio in an MP4 container. Returns null if there is none we can play. */
@@ -400,7 +429,7 @@ public final class LocalPlayer {
 			pcm.put(frame);
 		}
 		pcm.flip();
-		return new Track(file, name, pcm, channels, sampleRate);
+		return new Track(file, name, pcm, channels, sampleRate, null);
 	}
 
 	/** Guesses what a file really contains from its first bytes, whatever its name says. */
@@ -441,6 +470,8 @@ public final class LocalPlayer {
 		AL10.alSourcei(source, AL10.AL_SOURCE_RELATIVE, AL10.AL_TRUE);
 		tick();
 		AL10.alSourcePlay(source);
+		awaitingEnd = true;
+		CoverArt.use(track.cover());
 		int error = AL10.alGetError();
 		if (error != AL10.AL_NO_ERROR) {
 			LOGGER.warn("OpenAL error {}", error);

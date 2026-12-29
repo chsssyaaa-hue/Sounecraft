@@ -36,6 +36,9 @@ public class SounecraftClient implements ClientModInitializer {
 			player.tick();
 		});
 
+		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("sounecraft", "world_lyrics"),
+				(graphics, delta) -> WorldLyrics.render(graphics, player));
+
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("sounecraft", "dynamic_island"),
 				(graphics, delta) -> DynamicIsland.render(graphics, player));
 

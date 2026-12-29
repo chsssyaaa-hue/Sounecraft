@@ -186,6 +186,27 @@ public final class LocalPlayer {
 		play(files.get(next));
 	}
 
+	/** The synced lyrics at this moment: the line number, its text, and how long it has been running. */
+	record Sung(Path track, List<LyricsText.Line> lines, int index, String text, float age, float duration) {
+	}
+
+	/** Null when there are no synced lyrics or the first line has not started. */
+	Sung sung() {
+		Lyrics.Choice choice = duration() > 0 ? Lyrics.choice(current) : null;
+		if (choice == null || choice.lines().isEmpty()) {
+			return null;
+		}
+		List<LyricsText.Line> lines = choice.lines();
+		float time = position() - choice.offset;
+		int index = LyricsText.indexAt(lines, time);
+		if (index < 0) {
+			return null;
+		}
+		LyricsText.Line line = lines.get(index);
+		float length = index + 1 < lines.size() ? lines.get(index + 1).time() - line.time() : 5;
+		return new Sung(current, lines, index, line.text().isEmpty() ? "\u266A" : line.text(), time - line.time(), length);
+	}
+
 	/** The sung line right now, or null when there are no synced lyrics for this track. */
 	String lyricLine() {
 		Lyrics.Choice choice = duration() > 0 ? Lyrics.choice(current) : null;

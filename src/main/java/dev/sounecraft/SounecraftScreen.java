@@ -123,6 +123,13 @@ public class SounecraftScreen extends Screen {
 		if (current == Page.LYRICS) {
 			addLyricsWidgets();
 		}
+		if (current == Page.SETTINGS) {
+			addRenderableWidget(GlassButton.tab(contentX, top + 28, contentWidth, ROW,
+					WorldLyrics.enabled() ? "World Lyrics: On" : "World Lyrics: Off", WorldLyrics::enabled, () -> {
+				WorldLyrics.setEnabled(!WorldLyrics.enabled());
+				rebuildWidgets();
+			}));
+		}
 		if (current == Page.LIBRARY) {
 			addLibraryWidgets();
 		}
@@ -218,9 +225,12 @@ public class SounecraftScreen extends Screen {
 		}
 		String sung = player.lyricLine();
 		var wrapped = Glass.wrap(sung == null ? "" : sung, contentWidth, true, 3);
-		int y = middle - wrapped.size() * 6;
+		LocalPlayer.Sung now = player.sung();
+		float enter = now == null ? 1 : Math.max(0, Math.min(1, now.age() / 0.25f));
+		int y = middle - wrapped.size() * 6 + Math.round((1 - enter) * 10);
+		int color = Math.max(8, Math.round(enter * 255)) << 24 | Glass.NAVY & 0xFFFFFF;
 		for (String line : wrapped) {
-			Glass.centered(g, line, centerX, y, contentWidth, Glass.NAVY, true);
+			Glass.centered(g, line, centerX, y, contentWidth, color, true);
 			y += 12;
 		}
 		if (index + 1 < lines.size()) {
@@ -299,6 +309,9 @@ public class SounecraftScreen extends Screen {
 			case HOME -> renderHome(g);
 			case LIBRARY -> renderLibrary(g);
 			case LYRICS -> renderLyrics(g);
+			case SETTINGS -> {
+				// Only the button added in init.
+			}
 			case ABOUT -> renderMessage(g, "Sounecraft " + version(), "In-game music experience");
 			default -> renderMessage(g, current.label, "Not available yet");
 		}

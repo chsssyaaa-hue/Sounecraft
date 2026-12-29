@@ -15,6 +15,7 @@ final class Glass {
 	static final int SLATE = 0xFF2B4C6F;
 	static final int ACCENT = 0xFF0284C7;
 	static final int TRACK = 0x66FFFFFF;
+	static final int ACCENT_BRIGHT = 0xFF38BDF8;
 	// Used on the black Dynamic Island only.
 	static final int TEXT = 0xFFFFFFFF;
 	static final int MUTED = 0xFFB8C2D4;
@@ -33,6 +34,7 @@ final class Glass {
 	record Shape(Identifier texture, int radius) {
 	}
 
+	static final Shape WORD = new Shape(tex("light/word.png"), 5);
 	static final Shape WINDOW = new Shape(tex("light/window.png"), 18);
 	static final Shape PANEL = new Shape(tex("light/panel.png"), 12);
 	static final Shape ROW = new Shape(tex("light/row.png"), 10);

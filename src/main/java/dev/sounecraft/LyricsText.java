@@ -46,6 +46,28 @@ final class LyricsText {
 		return lines;
 	}
 
+	/**
+	 * LRCLIB only times whole lines, so the word being sung is estimated from word lengths.
+	 * The age is in seconds since the line started; the duration is until the next line.
+	 */
+	static int wordAt(String[] words, float age, float duration) {
+		int total = 0;
+		for (String word : words) {
+			total += word.length() + 2;
+		}
+		// A long gap after a line is usually instrumental, so singing does not fill all of it.
+		float sung = Math.min(duration * 0.92f, Math.max(1f, total * 0.11f));
+		float reached = age / sung * total;
+		int passed = 0;
+		for (int i = 0; i < words.length; i++) {
+			passed += words[i].length() + 2;
+			if (reached < passed) {
+				return i;
+			}
+		}
+		return words.length - 1;
+	}
+
 	/** Index of the line being sung at this time, or -1 before the first one. */
 	static int indexAt(List<Line> lines, float time) {
 		int index = -1;

@@ -58,6 +58,11 @@ public class SounecraftScreen extends Screen {
 	private String coverQuery = "";
 	private int coverPage;
 	private int coverRevision;
+	private Library.Playlist openPlaylist;
+	private boolean addingSongs;
+	private boolean confirmDelete;
+	private String newName = "";
+	private int listPage;
 	private int lyricsRevision;
 	private List<Path> tracks = List.of();
 	private int source;
@@ -76,6 +81,7 @@ public class SounecraftScreen extends Screen {
 	@Override
 	protected void init() {
 		tracks = LocalPlayer.tracks();
+		Library.sync(tracks);
 
 		int available = height - TOP_SPACE - 4;
 		// About three quarters of the screen height, but never too small to use.
@@ -107,6 +113,8 @@ public class SounecraftScreen extends Screen {
 					entry.label, Glass.navIcon(entry.icon), () -> current == entry, () -> {
 				coverMode = false;
 				current = entry;
+				openPlaylist = null;
+				listPage = 0;
 				rebuildWidgets();
 			}));
 		}
@@ -153,6 +161,12 @@ public class SounecraftScreen extends Screen {
 		}
 		if (current == Page.LIBRARY) {
 			addLibraryWidgets();
+		}
+		if (current == Page.PLAYLISTS) {
+			addPlaylistWidgets();
+		}
+		if (current == Page.HELP || current == Page.CHANGELOG) {
+			addTextPager();
 		}
 	}
 
@@ -347,12 +361,19 @@ public class SounecraftScreen extends Screen {
 		settingsPage = Math.min(settingsPage, count - 1);
 		for (int i = 0; i < perPage && settingsPage * perPage + i < keys.length; i++) {
 			Settings.Key key = keys[settingsPage * perPage + i];
-			addRenderableWidget(GlassButton.track(contentX, listTop + i * step, contentWidth, ROW,
-					() -> key.label, () -> Settings.get(key), () -> false, () -> {
-				Settings.next(key);
-				// The menu size changes the whole layout.
-				rebuildWidgets();
-			}));
+			int y = listTop + i * step;
+			if (key == Settings.Key.VOLUME) {
+				addRenderableWidget(new SettingControls.Volume(contentX, y, contentWidth, ROW));
+			} else if (Settings.isSwitch(key)) {
+				addRenderableWidget(new SettingControls.Toggle(contentX, y, contentWidth, ROW, key));
+			} else {
+				addRenderableWidget(GlassButton.track(contentX, y, contentWidth, ROW,
+						() -> key.label, () -> Settings.get(key), () -> false, () -> {
+					Settings.next(key);
+					// The menu size changes the whole layout.
+					rebuildWidgets();
+				}));
+			}
 		}
 		if (count > 1) {
 			int bottom = top + windowHeight - GAP - 14;
@@ -364,6 +385,139 @@ public class SounecraftScreen extends Screen {
 				settingsPage = Math.floorMod(settingsPage + 1, count);
 				rebuildWidgets();
 			}));
+		}
+	}
+
+	/** A page of rows with arrows underneath when they do not all fit. */
+	private void addRows(int listTop, int size, java.util.function.BiConsumer<Integer, Integer> row) {
+		int step = ROW + ROW_GAP;
+		int bottom = top + windowHeight - GAP - 14;
+		int perPage = Math.max(1, (bottom - listTop) / step);
+		int count = Math.max(1, (size + perPage - 1) / perPage);
+		listPage = Math.min(listPage, count - 1);
+		for (int i = 0; i < perPage && listPage * perPage + i < size; i++) {
+			row.accept(listPage * perPage + i, listTop + i * step);
+		}
+		if (count > 1) {
+			addArrows(bottom, count);
+		}
+	}
+
+	private void addArrows(int y, int count) {
+		addRenderableWidget(GlassButton.tab(contentX, y, 24, 14, "<", () -> false, () -> {
+			listPage = Math.floorMod(listPage - 1, count);
+			rebuildWidgets();
+		}));
+		addRenderableWidget(GlassButton.tab(contentX + contentWidth - 24, y, 24, 14, ">", () -> false, () -> {
+			listPage = Math.floorMod(listPage + 1, count);
+			rebuildWidgets();
+		}));
+	}
+
+	private void addPlaylistWidgets() {
+		List<Library.Playlist> lists = Library.playlists();
+		if (openPlaylist == null) {
+			EditBox name = new EditBox(font, contentX, top + 28, contentWidth - 54, 16, Component.literal("Playlist name"));
+			name.setMaxLength(40);
+			name.setValue(newName);
+			name.setResponder(value -> newName = value);
+			addRenderableWidget(name);
+			addRenderableWidget(GlassButton.tab(contentX + contentWidth - 50, top + 27, 50, 18, "Create",
+					() -> false, () -> {
+				String title = newName.isBlank() ? "Playlist " + (lists.size() + 1) : newName.strip();
+				lists.add(new Library.Playlist(title));
+				Library.save();
+				newName = "";
+				rebuildWidgets();
+			}));
+			addRows(top + 50, lists.size(), (i, y) -> {
+				Library.Playlist list = lists.get(i);
+				String songs = list.files.size() == 1 ? "1 song" : list.files.size() + " songs";
+				addRenderableWidget(GlassButton.track(contentX, y, contentWidth, ROW, () -> list.name, () -> songs,
+						() -> false, () -> {
+					openPlaylist = list;
+					addingSongs = false;
+					confirmDelete = false;
+					listPage = 0;
+					rebuildWidgets();
+				}));
+			});
+			return;
+		}
+
+		Library.Playlist list = openPlaylist;
+		int w = (contentWidth - 6) / 3;
+		addRenderableWidget(GlassButton.tab(contentX, top + 28, w, 18, "Back", () -> false, () -> {
+			openPlaylist = null;
+			listPage = 0;
+			rebuildWidgets();
+		}));
+		addRenderableWidget(GlassButton.tab(contentX + w + 3, top + 28, w, 18, addingSongs ? "Done" : "Add Songs",
+				() -> addingSongs, () -> {
+			addingSongs = !addingSongs;
+			listPage = 0;
+			rebuildWidgets();
+		}));
+		addRenderableWidget(GlassButton.tab(contentX + (w + 3) * 2, top + 28, w, 18, confirmDelete ? "Sure?" : "Delete",
+				() -> confirmDelete, () -> {
+			if (confirmDelete) {
+				lists.remove(list);
+				Library.save();
+				openPlaylist = null;
+			}
+			confirmDelete = !confirmDelete;
+			rebuildWidgets();
+		}));
+
+		if (addingSongs) {
+			addRows(top + 50, tracks.size(), (i, y) -> {
+				Path track = tracks.get(i);
+				String file = track.getFileName().toString();
+				addRenderableWidget(GlassButton.track(contentX, y, contentWidth, ROW, () -> LocalPlayer.nameOf(track),
+						() -> list.files.contains(file) ? "Added" : "+", () -> false, () -> {
+					if (!list.files.remove(file)) {
+						list.files.add(file);
+					}
+					Library.save();
+				}));
+			});
+			return;
+		}
+		// Songs deleted from the folder are not shown.
+		List<Path> songs = list.files.stream().map(LocalPlayer.musicFolder()::resolve).filter(tracks::contains).toList();
+		addRows(top + 50, songs.size(), (i, y) -> {
+			Path track = songs.get(i);
+			addRenderableWidget(GlassButton.track(contentX, y, contentWidth, ROW, () -> LocalPlayer.nameOf(track),
+					() -> formatOf(track), () -> track.equals(player.current()), () -> player.playFrom(list, track)));
+		});
+	}
+
+	/** Help and changelog text, wrapped to the window and split into pages. */
+	private List<String> textLines() {
+		List<String> lines = new java.util.ArrayList<>();
+		for (String paragraph : current == Page.HELP ? Texts.HELP : Texts.CHANGELOG) {
+			lines.addAll(Glass.wrap(paragraph, contentWidth, false, 8));
+		}
+		return lines;
+	}
+
+	private int linesPerPage() {
+		return Math.max(1, (windowHeight - 28 - GAP - 16) / 11);
+	}
+
+	private void addTextPager() {
+		int count = Math.max(1, (textLines().size() + linesPerPage() - 1) / linesPerPage());
+		listPage = Math.min(listPage, count - 1);
+		if (count > 1) {
+			addArrows(top + windowHeight - GAP - 14, count);
+		}
+	}
+
+	private void renderText(GuiGraphics g) {
+		List<String> lines = textLines();
+		int perPage = linesPerPage();
+		for (int i = 0; i < perPage && listPage * perPage + i < lines.size(); i++) {
+			Glass.text(g, lines.get(listPage * perPage + i), contentX, top + 28 + i * 11, Glass.NAVY, false);
 		}
 	}
 
@@ -384,7 +538,6 @@ public class SounecraftScreen extends Screen {
 			rebuildWidgets();
 		}
 		if (++ticks % 40 == 0 && !LocalPlayer.tracks().equals(tracks)) {
-			tracks = LocalPlayer.tracks();
 			rebuildWidgets();
 		}
 	}
@@ -392,7 +545,15 @@ public class SounecraftScreen extends Screen {
 	/** No blur or tint: the world stays untouched outside the window, as the design asks. */
 	@Override
 	public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
-		Glass.shape(g, Glass.WINDOW, left, top, windowWidth, windowHeight);
+		int opacity = switch (Settings.get(Settings.Key.MENU_GLASS)) {
+			case "Clear" -> 0xB4;
+			default -> 0xFF;
+		};
+		Glass.shape(g, Glass.WINDOW, left, top, windowWidth, windowHeight, opacity << 24 | 0xFFFFFF);
+		if (Settings.get(Settings.Key.MENU_GLASS).equals("Solid")) {
+			// A second layer makes the glass thicker.
+			Glass.shape(g, Glass.WINDOW, left, top, windowWidth, windowHeight);
+		}
 		Glass.shape(g, Glass.PANEL, cardX, cardTop, cardWidth, cardHeight);
 		g.fill(left + sidebar, top + 10, left + sidebar + 1, top + windowHeight - 10, Glass.TRACK);
 
@@ -411,10 +572,22 @@ public class SounecraftScreen extends Screen {
 			case HOME -> renderHome(g);
 			case LIBRARY -> renderLibrary(g);
 			case LYRICS -> renderLyrics(g);
+			case PLAYLISTS -> {
+				if (openPlaylist != null) {
+					Glass.centered(g, openPlaylist.name, contentX + contentWidth - 50, top + 10, 90, Glass.SLATE, false);
+				} else if (Library.playlists().isEmpty()) {
+					renderMessage(g, "No playlists yet", "Type a name, then tap Create");
+				}
+			}
+			case HELP, CHANGELOG -> renderText(g);
 			case SETTINGS -> {
 				// Only the buttons added in init.
 			}
-			case ABOUT -> renderMessage(g, "Sounecraft " + version(), "In-game music experience");
+			case ABOUT -> {
+				renderMessage(g, "Sounecraft " + version(), "In-game music experience");
+				Glass.centered(g, "Library: " + Library.engine(), contentX + contentWidth / 2,
+						top + windowHeight / 2 + 18, contentWidth, Glass.SLATE, false);
+			}
 			default -> renderMessage(g, current.label, "Not available yet");
 		}
 	}

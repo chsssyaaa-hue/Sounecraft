@@ -29,9 +29,20 @@ public class SounecraftClient implements ClientModInitializer {
 				GLFW.GLFW_KEY_K,
 				KeyMapping.Category.register(Identifier.fromNamespaceAndPath("sounecraft", "main"))));
 
+		KeyMapping openMenu = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.sounecraft.open_menu",
+				InputConstants.Type.KEYSYM,
+				GLFW.GLFW_KEY_H,
+				playPause.getCategory()));
+
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (playPause.consumeClick()) {
 				player.toggle();
+			}
+			while (openMenu.consumeClick()) {
+				if (client.screen == null) {
+					client.setScreen(new SounecraftScreen(null, player));
+				}
 			}
 			player.tick();
 		});

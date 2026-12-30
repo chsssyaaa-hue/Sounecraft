@@ -86,10 +86,11 @@ public final class DynamicIsland {
 		g.pose().translate(x + 2 - scrollX, 0);
 		boolean byWord = Settings.get(Settings.Key.HIGHLIGHT).equals("Word");
 		if (byWord) {
-			Glass.shape(g, Glass.WORD, Math.round(boxX) - 3, y - 3, Math.round(boxWidth) + 6, 15);
+			Glass.shape(g, Glass.WORD, Math.round(boxX) - 3, y - 3, Math.round(boxWidth) + 6, 15,
+					Glass.named(Settings.get(Settings.Key.ISLAND_COLOR)));
 		}
 		for (int i = 0; i < words.length; i++) {
-			int color = !byWord || i <= current ? 0xFFFFFF : 0x8C97AB;
+			int color = !byWord || i < current ? 0xFFFFFF : i == current ? 0x08111F : 0x8C97AB;
 			Glass.text(g, words[i], starts[i], y, alpha | color, true);
 		}
 		g.pose().popMatrix();
@@ -101,7 +102,7 @@ public final class DynamicIsland {
 		for (int i = 0; i < 4; i++) {
 			int height = playing ? 3 + (int) Math.round(4 * (1 + Math.sin(time * (7 + i * 1.7) + i * 2))) : 3;
 			int top = 17 - height / 2;
-			g.fill(x + i * 3, top, x + i * 3 + 2, top + height, Glass.ACCENT_BRIGHT);
+			g.fill(x + i * 3, top, x + i * 3 + 2, top + height, Glass.named(Settings.get(Settings.Key.ISLAND_COLOR)));
 		}
 	}
 }

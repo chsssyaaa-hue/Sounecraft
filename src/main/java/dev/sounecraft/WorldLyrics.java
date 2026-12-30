@@ -36,14 +36,18 @@ final class WorldLyrics {
 		Minecraft client = Minecraft.getInstance();
 		LocalPlayer.Sung sung = Settings.on(Settings.Key.WORLD_LYRICS) && client.level != null ? player.sung() : null;
 		// Changing a placement option lays the line out again.
-		String newKey = sung == null ? "" : sung.track() + "#" + sung.index() + Settings.get(Settings.Key.WORLD_SIZE)
+		// A song without synced lyrics says so for its first seconds.
+		boolean missing = sung == null && Settings.on(Settings.Key.WORLD_LYRICS) && client.level != null
+				&& player.duration() > 0 && player.lyricLine() == null && player.position() < 6;
+		String newKey = missing ? "missing " + player.current() : sung == null ? "" : sung.track() + "#" + sung.index() + Settings.get(Settings.Key.WORLD_SIZE)
 				+ Settings.get(Settings.Key.WORLD_HEIGHT) + Settings.get(Settings.Key.WORLD_SHAPE);
 		if (!newKey.equals(key)) {
 			key = newKey;
 			changedAt = System.nanoTime();
 			fading = words;
-			words = sung == null || sung.text().equals("\u266A") ? List.of()
-					: layout(client.gameRenderer.getMainCamera(), sung.text().toUpperCase(Locale.ROOT).split("\\s+"));
+			String text = missing ? "Lyrics Unavailable" : sung == null || sung.text().equals("\u266A") ? "" : sung.text();
+			words = text.isEmpty() ? List.of()
+					: layout(client.gameRenderer.getMainCamera(), text.toUpperCase(Locale.ROOT).split("\\s+"));
 		}
 		if (client.level == null) {
 			words = fading = List.of();
@@ -58,6 +62,11 @@ final class WorldLyrics {
 			}
 		}
 		if (sung == null) {
+			if (missing) {
+				for (Word word : words) {
+					draw(g, client, word, Math.min(1, since / 0.4f), 0);
+				}
+			}
 			return;
 		}
 		for (int i = 0; i < words.size(); i++) {
@@ -157,7 +166,7 @@ final class WorldLyrics {
 		int a = Math.max(8, Math.round(alpha * 255));
 		int y = Math.round(-4 + rise);
 		Glass.text(g, word.text(), -word.width() / 2 + 1, y + 1, (a / 2) << 24, true);
-		Glass.text(g, word.text(), -word.width() / 2, y, a << 24 | 0xFFFFFF, true);
+		Glass.text(g, word.text(), -word.width() / 2, y, a << 24 | Glass.named(Settings.get(Settings.Key.WORLD_COLOR)) & 0xFFFFFF, true);
 		g.pose().popMatrix();
 	}
 

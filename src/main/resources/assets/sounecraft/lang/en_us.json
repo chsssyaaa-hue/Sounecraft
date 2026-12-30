@@ -1,4 +1,5 @@
 {
-	"key.category.sounecraft.main": "Sounecraft",
-	"key.sounecraft.play_pause": "Play/Pause"
+  "key.category.sounecraft.main": "Sounecraft",
+  "key.sounecraft.play_pause": "Play/Pause",
+  "key.sounecraft.open_menu": "Open Sounecraft"
 }

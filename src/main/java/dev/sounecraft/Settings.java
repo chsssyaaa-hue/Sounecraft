@@ -14,17 +14,23 @@ import java.util.Properties;
 
 /** Options for existing features, saved in Sounecraft/settings.properties. */
 final class Settings {
-	/** Each option cycles through its values; the first is not necessarily the default. */
+	/** Each option cycles through its values; On/Off ones are shown as switches. */
 	enum Key {
+		VOLUME("Volume", "100"),
 		AUTO_NEXT("Auto Next", "On", "On", "Off"),
-		VOLUME("Volume", "100%", "25%", "50%", "75%", "100%"),
+		SHUFFLE("Shuffle", "Off", "On", "Off"),
+		REPEAT("Repeat", "All", "All", "One", "Off"),
+		PAUSE_WITH_GAME("Pause With Game", "Off", "On", "Off"),
 		COVER_ART("Cover Art", "On", "On", "Off"),
 		MENU_SIZE("Menu Size", "Normal", "Small", "Normal", "Large"),
+		MENU_GLASS("Menu Opacity", "Normal", "Clear", "Normal", "Solid"),
 		ISLAND_LYRICS("Island Lyrics", "On", "On", "Off"),
 		HIGHLIGHT("Island Highlight", "Word", "Word", "Line"),
+		ISLAND_COLOR("Highlight Color", "Blue", "Blue", "Purple", "Pink", "Green"),
 		EQUALIZER("Equalizer Bars", "On", "On", "Off"),
 		ANIMATION("Lyric Animation", "On", "On", "Off"),
 		WORLD_LYRICS("World Lyrics", "On", "On", "Off"),
+		WORLD_COLOR("World Lyrics Color", "White", "White", "Blue", "Purple", "Pink", "Yellow"),
 		WORLD_SIZE("World Lyrics Size", "Normal", "Small", "Normal", "Large"),
 		WORLD_HEIGHT("World Lyrics Height", "Normal", "Low", "Normal", "High"),
 		WORLD_SHAPE("World Lyrics Shape", "Arc", "Arc", "Flat");
@@ -80,8 +86,32 @@ final class Settings {
 		return get(key).equals("On");
 	}
 
+	static boolean isSwitch(Key key) {
+		return key.values.equals(List.of("On", "Off"));
+	}
+
 	static void next(Key key) {
 		stored().setProperty(key.id(), key.values.get((key.values.indexOf(get(key)) + 1) % key.values.size()));
+		save();
+	}
+
+	/** 0 to 100. */
+	static int volume() {
+		try {
+			// The previous build stored values such as "75%".
+			String value = stored().getProperty(Key.VOLUME.id(), Key.VOLUME.standard).replace("%", "");
+			return Math.max(0, Math.min(100, Integer.parseInt(value.strip())));
+		} catch (NumberFormatException e) {
+			return 100;
+		}
+	}
+
+	/** Takes effect at once; call save() when the slider is let go. */
+	static void setVolume(int percent) {
+		stored().setProperty(Key.VOLUME.id(), Integer.toString(Math.max(0, Math.min(100, percent))));
+	}
+
+	static void save() {
 		try {
 			Files.createDirectories(file().getParent());
 			try (Writer writer = Files.newBufferedWriter(file())) {

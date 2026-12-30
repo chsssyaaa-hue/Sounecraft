@@ -8,6 +8,7 @@ import javazoom.jl.decoder.Header;
 import javazoom.jl.decoder.SampleBuffer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.sounds.SoundSource;
 import net.sourceforge.jaad.mp4.MP4Container;
 import net.sourceforge.jaad.mp4.api.AudioTrack;
@@ -32,9 +33,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -57,6 +60,9 @@ public final class LocalPlayer {
 	private int loadGeneration;
 	/** True from the moment a song starts until its end has been handled. */
 	private boolean awaitingEnd;
+	/** The playlist being played, or null for the whole library. */
+	private Library.Playlist playlist;
+	private boolean pausedByGame;
 	private Path current;
 	private String title = "No music";
 
@@ -122,28 +128,80 @@ public final class LocalPlayer {
 		if (!hasSource()) {
 			return;
 		}
-		float volume = Integer.parseInt(Settings.get(Settings.Key.VOLUME).replace("%", "")) / 100f;
-		AL10.alSourcef(source, AL10.AL_GAIN,
-				volume * Minecraft.getInstance().options.getFinalSoundSourceVolume(SoundSource.RECORDS));
+		AL10.alSourcef(source, AL10.AL_GAIN, Settings.volume() / 100f
+				* Minecraft.getInstance().options.getFinalSoundSourceVolume(SoundSource.RECORDS));
+
+		boolean gamePaused = Minecraft.getInstance().screen instanceof PauseScreen;
+		if (gamePaused && Settings.on(Settings.Key.PAUSE_WITH_GAME) && isPlaying()) {
+			AL10.alSourcePause(source);
+			pausedByGame = true;
+		} else if (!gamePaused && pausedByGame) {
+			pausedByGame = false;
+			if (AL10.alGetSourcei(source, AL10.AL_SOURCE_STATE) == AL10.AL_PAUSED) {
+				AL10.alSourcePlay(source);
+			}
+		}
+
 		// A source stops by itself only when the song has finished.
 		if (awaitingEnd && !loading && AL10.alGetSourcei(source, AL10.AL_SOURCE_STATE) == AL10.AL_STOPPED) {
 			awaitingEnd = false;
-			if (Settings.on(Settings.Key.AUTO_NEXT)) {
+			if (Settings.get(Settings.Key.REPEAT).equals("One")) {
+				Library.Playlist keep = playlist;
+				play(current);
+				playlist = keep;
+			} else if (Settings.on(Settings.Key.AUTO_NEXT)) {
 				playFollowing();
 			}
 		}
 	}
 
-	/** The next readable song after the current one, wrapping around; broken files are passed over. */
+	/** The songs that previous, next and auto next move through. */
+	private List<Path> queue() {
+		if (playlist != null) {
+			List<Path> files = playlist.files.stream().map(folder::resolve).filter(Files::isRegularFile).toList();
+			Path playing = loading ? requested : current;
+			if (files.contains(playing)) {
+				return files;
+			}
+		}
+		return tracks();
+	}
+
+	/** Plays from a playlist, which then decides what comes next. */
+	void playFrom(Library.Playlist list, Path file) {
+		play(file);
+		playlist = list;
+	}
+
+	/** The next readable song after the current one; broken files are passed over. */
 	private void playFollowing() {
 		Path finished = current;
+		List<Path> files = new ArrayList<>(queue());
+		int from = files.indexOf(finished);
+		List<Path> order = new ArrayList<>();
+		boolean repeat = Settings.get(Settings.Key.REPEAT).equals("All");
+		if (Settings.on(Settings.Key.SHUFFLE)) {
+			order.addAll(files);
+			order.remove(finished);
+			Collections.shuffle(order);
+			if (order.isEmpty() && repeat) {
+				order.add(finished);
+			}
+		} else {
+			for (int i = 1; i <= files.size(); i++) {
+				if (repeat || from + i < files.size()) {
+					order.add(files.get((from + i) % files.size()));
+				}
+			}
+		}
+		if (order.isEmpty()) {
+			return; // End of the list: the finished song stays on screen.
+		}
 		releaseAudio();
 		load(() -> {
-			List<Path> files = tracks();
-			int from = files.indexOf(finished);
 			LoadResult result = new LoadResult(null, "No music files");
-			for (int i = 1; i <= files.size() && result.track() == null; i++) {
-				result = decode(files.get((from + i) % files.size()));
+			for (int i = 0; i < order.size() && result.track() == null; i++) {
+				result = decode(order.get(i));
 			}
 			return result;
 		});
@@ -201,7 +259,7 @@ public final class LocalPlayer {
 
 	/** Plays the next (+1) or previous (-1) file in the folder, wrapping at the ends. */
 	void skip(int step) {
-		List<Path> files = tracks();
+		List<Path> files = queue();
 		if (files.isEmpty()) {
 			return;
 		}
@@ -209,7 +267,14 @@ public final class LocalPlayer {
 		Path from = loading && requested != null ? requested : current;
 		int index = from == null ? -1 : files.indexOf(from);
 		int next = index < 0 ? (step > 0 ? 0 : files.size() - 1) : Math.floorMod(index + step, files.size());
+		if (Settings.on(Settings.Key.SHUFFLE) && files.size() > 1 && step > 0) {
+			while ((next = ThreadLocalRandom.current().nextInt(files.size())) == index) {
+				// Pick again: shuffle should not replay the same song.
+			}
+		}
+		Library.Playlist keep = playlist;
 		play(files.get(next));
+		playlist = keep;
 	}
 
 	/** The synced lyrics at this moment: the line number, its text, and how long it has been running. */
@@ -255,6 +320,7 @@ public final class LocalPlayer {
 	}
 
 	void play(Path file) {
+		playlist = null;
 		requested = file;
 		releaseAudio();
 		load(() -> decode(file));

@@ -34,6 +34,26 @@ final class Glass {
 	record Shape(Identifier texture, int radius) {
 	}
 
+	static final Identifier SWITCH_ON = tex("light/switch_on.png");
+	static final Identifier SWITCH_OFF = tex("light/switch_off.png");
+	static final Identifier SWITCH_KNOB = tex("light/switch_knob.png");
+
+	/** The color picked by name in the settings. */
+	static int named(String name) {
+		return switch (name) {
+			case "Blue" -> 0xFF38BDF8;
+			case "Purple" -> 0xFFA78BFA;
+			case "Pink" -> 0xFFF472B6;
+			case "Green" -> 0xFF34D399;
+			case "Yellow" -> 0xFFFDE047;
+			default -> 0xFFFFFFFF;
+		};
+	}
+
+	static void tinted(GuiGraphics g, Identifier id, int x, int y, int w, int h, int color) {
+		g.blit(RenderPipelines.GUI_TEXTURED, id, x, y, 0.0f, 0.0f, w, h, w, h, w, h, color);
+	}
+
 	static final Shape WORD = new Shape(tex("light/word.png"), 5);
 	static final Shape WINDOW = new Shape(tex("light/window.png"), 18);
 	static final Shape PANEL = new Shape(tex("light/panel.png"), 12);
@@ -70,6 +90,10 @@ final class Glass {
 
 	/** Draws a rounded shape at any size: corners keep their shape, only the middle stretches. */
 	static void shape(GuiGraphics g, Shape shape, int x, int y, int w, int h) {
+		shape(g, shape, x, y, w, h, 0xFFFFFFFF);
+	}
+
+	static void shape(GuiGraphics g, Shape shape, int x, int y, int w, int h, int color) {
 		int r = Math.min(shape.radius(), Math.min(w, h) / 2);
 		int corner = shape.radius() * 3;
 		int size = corner * 2 + 4;
@@ -82,7 +106,7 @@ final class Glass {
 				int height = ys[row + 1] - ys[row];
 				if (width > 0 && height > 0) {
 					g.blit(RenderPipelines.GUI_TEXTURED, shape.texture(), xs[col], ys[row], uv[col], uv[row],
-							width, height, uv[col + 1] - uv[col], uv[row + 1] - uv[row], size, size);
+							width, height, uv[col + 1] - uv[col], uv[row + 1] - uv[row], size, size, color);
 				}
 			}
 		}

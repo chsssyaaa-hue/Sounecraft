@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -142,11 +143,10 @@ final class Lyrics {
 			JsonElement duration = item.get("duration");
 			found.add(new Result(text(item, "trackName"), text(item, "artistName"),
 					duration == null || duration.isJsonNull() ? 0 : duration.getAsFloat(), synced, plain));
-			if (found.size() == 30) {
-				break;
-			}
 		}
-		return found;
+		// Synced results first; the order within each group stays as LRCLIB sent it.
+		found.sort(Comparator.comparing((Result result) -> result.synced() == null));
+		return found.size() > 30 ? List.copyOf(found.subList(0, 30)) : found;
 	}
 
 	private static String text(JsonObject item, String key) {

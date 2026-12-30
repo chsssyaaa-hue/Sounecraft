@@ -63,6 +63,8 @@ final class Glass {
 
 	private static final Style UI = Style.EMPTY.withFont(new FontDescription.Resource(id("ui")));
 	private static final Style BOLD = Style.EMPTY.withFont(new FontDescription.Resource(id("bold")));
+	/** The same face drawn at a higher resolution, for text that is scaled up. */
+	private static final Style DISPLAY = Style.EMPTY.withFont(new FontDescription.Resource(id("display")));
 
 	private Glass() {
 	}
@@ -130,6 +132,20 @@ final class Glass {
 			end = text.offsetByCodePoints(end, -1);
 		}
 		return end == 0 ? "" : text.substring(0, end) + "...";
+	}
+
+	static int displayWidth(String text) {
+		return Minecraft.getInstance().font.width(Component.literal(text).withStyle(DISPLAY));
+	}
+
+	static void display(GuiGraphics g, String text, int color) {
+		g.drawString(Minecraft.getInstance().font, Component.literal(text).withStyle(DISPLAY), 0, 0, color, false);
+	}
+
+	/** The colour for highlights: the cover's when there is one, else the chosen one. */
+	static int accent() {
+		int cover = CoverArt.accent();
+		return cover != 0 ? cover : named(Settings.get(Settings.Key.ISLAND_COLOR));
 	}
 
 	static void text(GuiGraphics g, String text, int x, int y, int color, boolean bold) {

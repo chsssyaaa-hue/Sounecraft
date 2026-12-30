@@ -20,6 +20,7 @@ final class CoverArt {
 	private static final int RADIUS = 18;
 	private static final Identifier ID = Identifier.fromNamespaceAndPath("sounecraft", "cover");
 	private static boolean loaded;
+	private static int accent;
 
 	private CoverArt() {
 	}
@@ -105,6 +106,7 @@ final class CoverArt {
 	/** Client thread only. Null pixels mean the song has no cover. */
 	static void use(int[] pixels) {
 		loaded = pixels != null;
+		accent = loaded ? BeatMap.dominantColor(pixels) : 0;
 		if (loaded) {
 			register(ID, pixels);
 		}
@@ -119,6 +121,11 @@ final class CoverArt {
 			}
 		}
 		Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> id.toString(), image));
+	}
+
+	/** The cover's standout colour, or 0 when there is none or the option is off. */
+	static int accent() {
+		return Settings.on(Settings.Key.COVER_COLOR) ? accent : 0;
 	}
 
 	static Identifier texture() {

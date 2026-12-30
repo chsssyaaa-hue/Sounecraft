@@ -45,7 +45,7 @@ import java.util.stream.Stream;
 public final class LocalPlayer {
 	private static final Logger LOGGER = LoggerFactory.getLogger("sounecraft");
 
-	private record Track(Path file, String title, ShortBuffer pcm, int channels, int sampleRate, int[] cover) {
+	private record Track(Path file, String title, ShortBuffer pcm, int channels, int sampleRate, int[] cover, BeatMap beats) {
 	}
 
 	private record LoadResult(Track track, String problem) {
@@ -63,6 +63,12 @@ public final class LocalPlayer {
 	/** The playlist being played, or null for the whole library. */
 	private Library.Playlist playlist;
 	private boolean pausedByGame;
+	private BeatMap beats = BeatMap.NONE;
+	private int plays;
+	/** A clock of our own between the audio driver's coarse position updates. */
+	private int clockSource;
+	private float clockPosition;
+	private long clockTime;
 	private Path current;
 	private String title = "No music";
 
@@ -311,7 +317,60 @@ public final class LocalPlayer {
 
 	/** Seconds into the current track. */
 	float position() {
-		return hasSource() ? AL10.alGetSourcef(source, AL11.AL_SEC_OFFSET) : 0;
+		if (!hasSource()) {
+			return 0;
+		}
+		float reported = AL10.alGetSourcef(source, AL11.AL_SEC_OFFSET);
+		if (!isPlaying()) {
+			clockSource = 0;
+			return reported;
+		}
+		long now = System.nanoTime();
+		float estimate = clockPosition + (now - clockTime) / 1e9f;
+		if (clockSource != source || Math.abs(estimate - reported) > 0.12f) {
+			clockSource = source;
+			clockPosition = reported;
+			clockTime = now;
+			return reported;
+		}
+		return estimate;
+	}
+
+	BeatMap beats() {
+		return beats;
+	}
+
+	/** Counts songs started, so a replay is told apart from the song still playing. */
+	int plays() {
+		return plays;
+	}
+
+	/** When the first words are sung, or -1 without synced lyrics. */
+	float firstLyricTime() {
+		Lyrics.Choice choice = current == null ? null : Lyrics.choice(current);
+		if (choice != null) {
+			for (LyricsText.Line line : choice.lines()) {
+				if (!line.text().isEmpty()) {
+					return line.time() + choice.offset;
+				}
+			}
+		}
+		return -1;
+	}
+
+	/** Title and band for the song card: from the chosen lyrics, else from the file name. */
+	String songTitle() {
+		Lyrics.Choice choice = current == null ? null : Lyrics.choice(current);
+		if (choice != null && choice.title != null && !choice.title.isBlank()) {
+			return choice.title;
+		}
+		String name = displayTitle();
+		return LyricsText.query(name.substring(name.indexOf(" - ") < 0 ? 0 : name.indexOf(" - ") + 3));
+	}
+
+	String songArtist() {
+		Lyrics.Choice choice = current == null ? null : Lyrics.choice(current);
+		return choice != null && choice.artist != null && !choice.artist.isBlank() ? choice.artist : artist();
 	}
 
 	/** Length of the current track in seconds, or 0 when nothing is loaded. */
@@ -389,7 +448,8 @@ public final class LocalPlayer {
 				return new LoadResult(null, problem);
 			}
 			return new LoadResult(new Track(track.file(), track.title(), track.pcm(), track.channels(),
-					track.sampleRate(), CoverArt.read(file, bytes)), null);
+					track.sampleRate(), CoverArt.read(file, bytes),
+					BeatMap.of(track.pcm(), track.channels(), track.sampleRate())), null);
 		} catch (IOException | BitstreamException | DecoderException | RuntimeException e) {
 			LOGGER.warn("Skipping {}", file, e);
 			return new LoadResult(null, "Damaged file");
@@ -410,7 +470,7 @@ public final class LocalPlayer {
 				LibCStdlib.free(pcm);
 				return null;
 			}
-			return new Track(file, name, pcm, channels.get(0), sampleRate.get(0), null);
+			return new Track(file, name, pcm, channels.get(0), sampleRate.get(0), null, null);
 		} finally {
 			MemoryUtil.memFree(data);
 		}
@@ -440,7 +500,7 @@ public final class LocalPlayer {
 			pcm.put(frame);
 		}
 		pcm.flip();
-		return new Track(file, name, pcm, channels, sampleRate, null);
+		return new Track(file, name, pcm, channels, sampleRate, null, null);
 	}
 
 	/** AAC audio in an MP4 container. Returns null if there is none we can play. */
@@ -495,7 +555,7 @@ public final class LocalPlayer {
 			pcm.put(frame);
 		}
 		pcm.flip();
-		return new Track(file, name, pcm, channels, sampleRate, null);
+		return new Track(file, name, pcm, channels, sampleRate, null, null);
 	}
 
 	/** Guesses what a file really contains from its first bytes, whatever its name says. */
@@ -537,6 +597,9 @@ public final class LocalPlayer {
 		tick();
 		AL10.alSourcePlay(source);
 		awaitingEnd = true;
+		beats = track.beats();
+		plays++;
+		clockSource = 0;
 		CoverArt.use(track.cover());
 		int error = AL10.alGetError();
 		if (error != AL10.AL_NO_ERROR) {

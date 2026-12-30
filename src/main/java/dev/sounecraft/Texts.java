@@ -13,7 +13,8 @@ final class Texts {
 	};
 
 	static final String[] CHANGELOG = {
-			"New: playlists and a key to open the menu.",
+			"New: Concert Mode, song card, cover colors, smoother World Lyrics.",
+			"Playlists and a key to open the menu.",
 			"New: switches and a volume slider in Settings, with more options.",
 			"Lyrics: synced results come first; World Lyrics says when none are available.",
 			"Earlier: cover search, auto next, animated island lyrics, World Lyrics, M4A.",

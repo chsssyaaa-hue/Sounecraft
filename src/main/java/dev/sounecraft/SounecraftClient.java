@@ -45,6 +45,7 @@ public class SounecraftClient implements ClientModInitializer {
 				}
 			}
 			player.tick();
+			Concert.tick(client, player);
 		});
 
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("sounecraft", "world_lyrics"),

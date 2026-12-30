@@ -11,8 +11,6 @@ dependencies {
 	include(implementation("javazoom:jlayer:1.0.1"))
 	// AAC/M4A decoder (public domain), bundled too.
 	include(implementation("de.sfuhrm:jaad:0.8.7"))
-	// SQLite for the song library and playlists.
-	include(implementation("org.xerial:sqlite-jdbc:3.49.1.0"))
 
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings loom.officialMojangMappings()

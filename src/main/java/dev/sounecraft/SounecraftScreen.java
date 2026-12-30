@@ -81,7 +81,6 @@ public class SounecraftScreen extends Screen {
 	@Override
 	protected void init() {
 		tracks = LocalPlayer.tracks();
-		Library.sync(tracks);
 
 		int available = height - TOP_SPACE - 4;
 		// About three quarters of the screen height, but never too small to use.
@@ -583,11 +582,7 @@ public class SounecraftScreen extends Screen {
 			case SETTINGS -> {
 				// Only the buttons added in init.
 			}
-			case ABOUT -> {
-				renderMessage(g, "Sounecraft " + version(), "In-game music experience");
-				Glass.centered(g, "Library: " + Library.engine(), contentX + contentWidth / 2,
-						top + windowHeight / 2 + 18, contentWidth, Glass.SLATE, false);
-			}
+			case ABOUT -> renderMessage(g, "Sounecraft " + version(), "In-game music experience");
 			default -> renderMessage(g, current.label, "Not available yet");
 		}
 	}

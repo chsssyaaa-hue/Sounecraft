@@ -24,23 +24,32 @@ final class CoverArt {
 	private CoverArt() {
 	}
 
-	/** Background work: ARGB pixels of the cover, or null. A picture file named like the song is the fallback. */
+	/**
+	 * Background work: ARGB pixels of the cover, or null. A cover chosen in the game comes first,
+	 * then the picture inside the file, then a picture file named like the song.
+	 */
 	static int[] read(Path song, byte[] bytes) {
-		byte[] image = CoverData.find(bytes);
-		for (String type : new String[]{".jpg", ".jpeg", ".png"}) {
-			Path file = song.resolveSibling(LocalPlayer.nameOf(song) + type);
-			if (image == null && Files.isRegularFile(file)) {
-				try {
-					image = Files.readAllBytes(file);
-				} catch (IOException e) {
-					return null;
-				}
+		byte[] image = readFile(Covers.fileFor(song));
+		if (image == null) {
+			image = CoverData.find(bytes);
+		}
+		for (String type : new String[]{".jpg", ".jpeg", ".png", ".JPG", ".JPEG", ".PNG"}) {
+			if (image == null) {
+				image = readFile(song.resolveSibling(LocalPlayer.nameOf(song) + type));
 			}
 		}
 		return image == null ? null : decode(image);
 	}
 
-	private static int[] decode(byte[] image) {
+	private static byte[] readFile(Path file) {
+		try {
+			return Files.isRegularFile(file) ? Files.readAllBytes(file) : null;
+		} catch (IOException e) {
+			return null;
+		}
+	}
+
+	static int[] decode(byte[] image) {
 		ByteBuffer data = MemoryUtil.memAlloc(image.length);
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			data.put(image).flip();
@@ -95,19 +104,21 @@ final class CoverArt {
 
 	/** Client thread only. Null pixels mean the song has no cover. */
 	static void use(int[] pixels) {
-		if (pixels == null) {
-			loaded = false;
-			return;
+		loaded = pixels != null;
+		if (loaded) {
+			register(ID, pixels);
 		}
+	}
+
+	/** Client thread only. Registering under the same id releases the previous texture. */
+	static void register(Identifier id, int[] pixels) {
 		NativeImage image = new NativeImage(SIZE, SIZE, false);
 		for (int y = 0; y < SIZE; y++) {
 			for (int x = 0; x < SIZE; x++) {
 				image.setPixel(x, y, pixels[y * SIZE + x]);
 			}
 		}
-		// Registering under the same id releases the previous texture.
-		Minecraft.getInstance().getTextureManager().register(ID, new DynamicTexture(() -> "Sounecraft cover", image));
-		loaded = true;
+		Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> id.toString(), image));
 	}
 
 	static Identifier texture() {

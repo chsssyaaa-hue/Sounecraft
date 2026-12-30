@@ -52,6 +52,12 @@ public class SounecraftScreen extends Screen {
 	private String query = "";
 	private int resultPage;
 	private int settingsPage;
+	/** The cover search takes over the content area until a page is chosen again. */
+	private boolean coverMode;
+	private Path coverTrack;
+	private String coverQuery = "";
+	private int coverPage;
+	private int coverRevision;
 	private int lyricsRevision;
 	private List<Path> tracks = List.of();
 	private int source;
@@ -99,6 +105,7 @@ public class SounecraftScreen extends Screen {
 		for (Page entry : Page.values()) {
 			addRenderableWidget(GlassButton.nav(left + 5, navTop + entry.ordinal() * navStep, sidebar - 8, navStep - 2,
 					entry.label, Glass.navIcon(entry.icon), () -> current == entry, () -> {
+				coverMode = false;
 				current = entry;
 				rebuildWidgets();
 			}));
@@ -125,7 +132,19 @@ public class SounecraftScreen extends Screen {
 			query = lyricsTrack == null ? "" : LyricsText.query(LocalPlayer.nameOf(lyricsTrack));
 			resultPage = 0;
 		}
+		coverRevision = Covers.revision();
+		if (player.current() != null) {
+			addRenderableWidget(GlassButton.tab(left + windowWidth - GAP - 62, top + 6, 40, 18, "Cover",
+					() -> coverMode, () -> {
+				coverMode = !coverMode;
+				rebuildWidgets();
+			}));
+		}
 		pages = 1;
+		if (coverMode && player.current() != null) {
+			addCoverWidgets(player.current());
+			return;
+		}
 		if (current == Page.LYRICS) {
 			addLyricsWidgets();
 		}
@@ -134,6 +153,50 @@ public class SounecraftScreen extends Screen {
 		}
 		if (current == Page.LIBRARY) {
 			addLibraryWidgets();
+		}
+	}
+
+	private void addCoverWidgets(Path track) {
+		if (!track.equals(coverTrack)) {
+			coverTrack = track;
+			coverQuery = LyricsText.query(LocalPlayer.nameOf(track));
+			coverPage = 0;
+		}
+		EditBox box = new EditBox(font, contentX, top + 28, contentWidth - 54, 16, Component.literal("Song and artist"));
+		box.setMaxLength(150);
+		box.setValue(coverQuery);
+		box.setResponder(value -> coverQuery = value);
+		addRenderableWidget(box);
+		addRenderableWidget(GlassButton.tab(contentX + contentWidth - 50, top + 27, 50, 18, "Search",
+				() -> false, () -> {
+			coverPage = 0;
+			Covers.search(track, coverQuery);
+		}));
+
+		List<Covers.Result> results = Covers.results(track);
+		int listTop = top + 58;
+		int bottom = top + windowHeight - GAP - 14;
+		int columns = 3;
+		int cellWidth = contentWidth / columns;
+		int rows = Math.max(1, (bottom - listTop) / (cellWidth + 18));
+		int cellHeight = Math.min(cellWidth + 18, (bottom - listTop) / rows);
+		int perPage = columns * rows;
+		int count = Math.max(1, (results.size() + perPage - 1) / perPage);
+		coverPage = Math.min(coverPage, count - 1);
+		for (int i = 0; i < perPage && coverPage * perPage + i < results.size(); i++) {
+			Covers.Result result = results.get(coverPage * perPage + i);
+			addRenderableWidget(new CoverButton(contentX + i % columns * cellWidth, listTop + i / columns * cellHeight,
+					cellWidth - 2, cellHeight - 2, result, () -> Covers.choose(track, result, player)));
+		}
+		if (count > 1) {
+			addRenderableWidget(GlassButton.tab(contentX, bottom, 24, 14, "<", () -> false, () -> {
+				coverPage = Math.floorMod(coverPage - 1, count);
+				rebuildWidgets();
+			}));
+			addRenderableWidget(GlassButton.tab(contentX + contentWidth - 24, bottom, 24, 14, ">", () -> false, () -> {
+				coverPage = Math.floorMod(coverPage + 1, count);
+				rebuildWidgets();
+			}));
 		}
 	}
 
@@ -317,7 +380,7 @@ public class SounecraftScreen extends Screen {
 	/** Picks up files added, moved or deleted while the screen is open. */
 	@Override
 	public void tick() {
-		if (Lyrics.revision() != lyricsRevision || !Objects.equals(lyricsTrack, player.current())) {
+		if (Lyrics.revision() != lyricsRevision || Covers.revision() != coverRevision || !Objects.equals(lyricsTrack, player.current())) {
 			rebuildWidgets();
 		}
 		if (++ticks % 40 == 0 && !LocalPlayer.tracks().equals(tracks)) {
@@ -334,9 +397,16 @@ public class SounecraftScreen extends Screen {
 		g.fill(left + sidebar, top + 10, left + sidebar + 1, top + windowHeight - 10, Glass.TRACK);
 
 		Glass.text(g, "Sounecraft", left + 11, top + 10, Glass.NAVY, true);
-		Glass.text(g, current.label, contentX, top + 10, Glass.NAVY, true);
+		boolean covers = coverMode && player.current() != null;
+		Glass.text(g, covers ? "Find Cover" : current.label, contentX, top + 10, Glass.NAVY, true);
 
 		renderNowPlaying(g);
+		if (covers) {
+			String status = Covers.status(player.current());
+			Glass.centered(g, status.isEmpty() && Covers.results(player.current()).isEmpty() ? "Search, then tap a cover" : status,
+					contentX + contentWidth / 2, top + 47, contentWidth, Glass.SLATE, false);
+			return;
+		}
 		switch (current) {
 			case HOME -> renderHome(g);
 			case LIBRARY -> renderLibrary(g);
